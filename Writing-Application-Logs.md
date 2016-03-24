@@ -93,5 +93,32 @@ Invoking [http://localhost:8080/log-sample-app/stacktrace] for the sample applic
 { "written_at":"2016-03-24T11:49:04.861Z","written_ts":31713016750207,"component_type":"application","component_id":"-","space_name":"-","component_name":"-","component_instance":"0","organization_id":"-","correlation_id":"abbabb88-aea4-42cb-a545-e645f2162736","organization_name":"-","space_id":"-","request_id":"-","container_id":"-","type":"log","logger":"com.iamjambay.cloudfoundry.stickysession.MainServlet","thread":"http-bio-8080-exec-8","level":"ERROR","categories":[],"msg":"Exception occured","stacktrace":["java.lang.NullPointerException","at com.iamjambay.cloudfoundry.stickysession.MainServlet.doGet(MainServlet.java:123)","at javax.servlet.http.HttpServlet.service(HttpServlet.java:624)","at javax.servlet.http.HttpServlet.service(HttpServlet.java:731)","at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:303)","at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:208)","at com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter.doFilterRequest(RequestLoggingFilter.java:95)","at com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter.doFilter(RequestLoggingFilter.java:54)","at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:241)","at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:208)","at org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:220)","at org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:122)","at org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:505)","at org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:170)","at org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:103)","at org.apache.catalina.valves.AccessLogValve.invoke(AccessLogValve.java:956)","at org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:116)","at org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:423)","at org.apache.coyote.http11.AbstractHttp11Processor.process(AbstractHttp11Processor.java:1079)","at org.apache.coyote.AbstractProtocol$AbstractConnectionHandler.process(AbstractProtocol.java:625)","at org.apache.tomcat.util.net.JIoEndpoint$SocketProcessor.run(JIoEndpoint.java:316)","at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)","at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:617)","at org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:61)","at java.lang.Thread.run(Thread.java:745)"] }
 ```
 
-### Logging Categories
-We mentioned in the [Overview](./Overview) 
+# Logging Categories
+We mentioned in the [Overview](./Overview) that there is one additional field `categories` that will allow you to assign categories to individual log messages. You may, e.g., want to tag any log message that deals with database calls with a category `db-call`, such that later on, log analysis may use this information as an additional filter facet.
+
+In order to fill that field, you create [Marker](http://www.slf4j.org/api/org/slf4j/Marker.html) via the [MarkerFactory](http://www.slf4j.org/api/org/slf4j/MarkerFactory.html) utility class:
+
+```Java
+  Marker dbCall = MarkerFactory.getMarker("db-call");
+  String logMsg = createMsg(request);
+
+  LOGGER.info(dbCall, logMsg);
+```
+
+_Note: You can use almost any string for creating a marker, except for those used internally, which are defined in [Markers.java](https://github.com/SAP/cf-java-logging-support/blob/684ae20e1df12febcbcba9a3091943a518ff4d6a/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/Markers.java)._
+
+# Custom Fields
+While we provide quite a number of fields out of the boy, there might be situations where you need additional fields. If that's the case, you should pass them as additional parameters of type `CustomField` to your log message:
+
+```Java
+import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField;
+
+// stuff omitted for brevity 
+
+  LOGGER.info("Logging with custom field {}", customField("customKey", customValue"));
+```
+
+# Mapped Diagnostic Contexts (MDC)
+You can, of course, add additional information to log messages by putting it into the [MDC](http://www.slf4j.org/api/org/slf4j/MDC.html). These key/value pairs will show up as additional fields in the log message. In that sense, they are similar to custom fields, but will be emitted for all log messages as long as they are defined. 
+
+_Note:As we're using this technique internally to propagate context information across the call stack, there are a number of predefined context fields that cannot be set or overridden using MDC. Please refer to [LogContext.java](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java) for details._
