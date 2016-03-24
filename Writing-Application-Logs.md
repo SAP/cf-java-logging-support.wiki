@@ -94,4 +94,4 @@ Invoking [http://localhost:8080/log-sample-app/stacktrace] for the sample applic
 ```
 
 ### Logging Categories
-We mentioned in the [Overview](../Home) 
+We mentioned in the [Overview](./Home) 
