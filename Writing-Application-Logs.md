@@ -7,11 +7,10 @@ So you need to decide
 * set your Maven dependencies, and
 * adjust your logging configurations accordingly
 
-We'll give details in the following sub sections
+As we're talking about application logs in this section, we're only using the [core feature](https://github.com/SAP/cf-java-logging-support/tree/master/cf-java-logging-support-core) and link it with the specific implementation. Since the core feature is pulled as a dependency in these implementation, we only need to add the dependency to the implementation.
   
 ## Using logback
 ### Maven Dependencies
-As we're talking about application logs in this section, we're only using the [core feature](https://github.com/SAP/cf-java-logging-support/tree/master/cf-java-logging-support-core) and link it with the [logback implementation](https://github.com/SAP/cf-java-logging-support/tree/master/cf-java-logging-support-logback). Since the core feature is pulled as a dependency in the logback implementation, we'll end up with a dependency list like this:
 
 ```xml
   <!-- pulls cf-java-logging-support-core feature -->
@@ -43,7 +42,6 @@ Our logback implementation provides a dedicated _logback encoder_ which you want
 
 ## Using log4j2
 ### Maven Dependencies
-As we're talking about application logs in this section, we're only using the [core feature](https://github.com/SAP/cf-java-logging-support/tree/master/cf-java-logging-support-core) and link it with the [logback implementation](https://github.com/SAP/cf-java-logging-support/tree/master/cf-java-logging-support-logback). Since the core feature is pulled as a dependency in the logback implementation, we'll end up with a dependency list like this:
 
 ```xml
   <!-- pulls cf-java-logging-support-core feature -->
@@ -52,7 +50,7 @@ As we're talking about application logs in this section, we're only using the [c
     <artifactId>java-logging-support-log4j2</artifactId>
     <version>${cf-logging-version}</version>
   </dependency>
-  <!-- log4j2 -->
+  <!-- log4j2 including the slj4j implementation-->
   <dependency>
     <groupId>org.apache.logging.log4j</groupId>
     <artifactId>log4j-slf4j-impl</artifactId>
@@ -65,15 +63,35 @@ As we're talking about application logs in this section, we're only using the [c
   </dependency>
 ```
 ### Logging Configuration
-Our logback implementation provides a dedicated _logback encoder_ which you want to configure as your default in your `logback.xml` like this:
+Our log4j2 implementation provides a dedicated _layout_ which you want to configure as your default in your `log4j2.xml` like this:
 
 ```xml
-<configuration debug="false" scan="false">
-    <appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
-       <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder"/>
-    </appender>
-    <root level="${LOG_ROOT_LEVEL:-WARN}">
-       <appender-ref ref="STDOUT-JSON" />
-    </root>
-</configuration>
+<Configuration status="warn" strict="true" packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
+   <Appenders>
+        <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
+            <JsonPatternLayout charset="utf-8"/>
+        </Console>
+  <Loggers>
+     <Root level="${LOG_ROOT_LEVEL:-WARN}">
+        <!-- Use 'STDOUT' instead for human-readable output -->
+        <AppenderRef ref="STDOUT-JSON" />
+     </Root>
+  </Loggers>
+</Configuration>     
 ```
+# Logging Exceptions
+Whenever you need to report an exception, you most likely want to include (a part) of the stack trace in that message. To do so, you should simple use the standard pattern and pass the exception object as a parameter:
+
+```Java
+    logger.error("some accompanying message", ex);
+```
+This will produce a formatted, single-line, log message which, instead of writing the stack trace as multiple lines, reports the stack trace within an additional array field `stacktrace` which will make the life of log parsers much easier.
+
+Invoking [http://localhost:8080/log-sample-app/stacktrace] for the sample application will yield a (fairly long) log line like this:
+```
+  
+{ "written_at":"2016-03-24T11:49:04.861Z","written_ts":31713016750207,"component_type":"application","component_id":"-","space_name":"-","component_name":"-","component_instance":"0","organization_id":"-","correlation_id":"abbabb88-aea4-42cb-a545-e645f2162736","organization_name":"-","space_id":"-","request_id":"-","container_id":"-","type":"log","logger":"com.iamjambay.cloudfoundry.stickysession.MainServlet","thread":"http-bio-8080-exec-8","level":"ERROR","categories":[],"msg":"Exception occured","stacktrace":["java.lang.NullPointerException","at com.iamjambay.cloudfoundry.stickysession.MainServlet.doGet(MainServlet.java:123)","at javax.servlet.http.HttpServlet.service(HttpServlet.java:624)","at javax.servlet.http.HttpServlet.service(HttpServlet.java:731)","at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:303)","at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:208)","at com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter.doFilterRequest(RequestLoggingFilter.java:95)","at com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter.doFilter(RequestLoggingFilter.java:54)","at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:241)","at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:208)","at org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:220)","at org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:122)","at org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:505)","at org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:170)","at org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:103)","at org.apache.catalina.valves.AccessLogValve.invoke(AccessLogValve.java:956)","at org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:116)","at org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:423)","at org.apache.coyote.http11.AbstractHttp11Processor.process(AbstractHttp11Processor.java:1079)","at org.apache.coyote.AbstractProtocol$AbstractConnectionHandler.process(AbstractProtocol.java:625)","at org.apache.tomcat.util.net.JIoEndpoint$SocketProcessor.run(JIoEndpoint.java:316)","at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)","at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:617)","at org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:61)","at java.lang.Thread.run(Thread.java:745)"] }
+```
+
+### Logging Categories
+We mentioned in the [Overview](../Home) 
