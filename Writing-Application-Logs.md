@@ -27,3 +27,17 @@ As we're talking about application logs in this section, we're only using the [c
     <version>1.1.3</version>
   </dependency>
 ```
+### Logging Configuration
+Our logback implementation provides a dedicated _logback encoder_ which you want to configure as your default in your `logback.xml` like this:
+
+```xml
+<configuration debug="false" scan="false">
+    <appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
+       <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder"/>
+    </appender>
+    <root level="${LOG_ROOT_LEVEL:-WARN}">
+       <!-- Use 'STDOUT' instead for human-readable output -->
+       <appender-ref ref="STDOUT-JSON" />
+    </root>
+</configuration>
+```
