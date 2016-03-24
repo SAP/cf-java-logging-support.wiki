@@ -1,5 +1,5 @@
 # The Basics
-As outlined in the [Introduction](https://github.com/SAP/cf-java-logging-support/blob/master/README.md), we do support applications that write logs using the [slf4j API](http://www.slf4j.org/) in combination with one of the API implementations [logback](http://logback.qos.ch/) or [log4j2](http://logging.apache.org/log4j/2.x/).
+As outlined in the [README.md](https://github.com/SAP/cf-java-logging-support/blob/master/README.md), we do support applications that write logs using the [slf4j API](http://www.slf4j.org/) in combination with one of the API implementations [logback](http://logback.qos.ch/) or [log4j2](http://logging.apache.org/log4j/2.x/).
 
 So you need to decide 
 
@@ -94,4 +94,4 @@ Invoking [http://localhost:8080/log-sample-app/stacktrace] for the sample applic
 ```
 
 ### Logging Categories
-We mentioned in the [Overview](./Home) 
+We mentioned in the [Overview](./Overview) 
