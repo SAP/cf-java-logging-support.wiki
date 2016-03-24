@@ -22,9 +22,9 @@ This line actually stems from the following [log statement in the code](https://
 
 The fields that should be familiar to you are `logger`, `thread`, `level`, and `msg` and directly correspond to pattern fields known from log4j2 or logback. There is, of course, also a "date" included in that message, but we've decided to call that field `written_at`. Next to it is a field `written_ts` which represents the "timestamp" when the message was written (using `System.nanoTime()`).
 
-The field `categories` may contain additional category keys that can be later used to filter log messages by specific categories. How this field can be filled is covered in more detail in the section [Writing Application Logs](../Writing-Application-Logs).
+The field `categories` may contain additional category keys that can be later used to filter log messages by specific categories. How this field can be filled is covered in more detail in the section [Writing Application Logs](./Writing-Application-Logs).
 
-The remaining fields provide _context information_ that is either derived from information provided by the Cloud Foundry runtime environment or via [request instrumentation](../Request-Instrumentation) and is kept in [mapped diagnostic contexts](http://www.slf4j.org/manual.html). 
+The remaining fields provide _context information_ that is either derived from information provided by the Cloud Foundry runtime environment or via [request instrumentation](./Request-Instrumentation) and is kept in [mapped diagnostic contexts](http://www.slf4j.org/manual.html). 
 
 ### Request Metrics
 In the console output of the sample application, you will also find a log line like this:
@@ -40,4 +40,4 @@ You may also notice that both log messages contain a field `correlation_id` whic
 
 Note that an application log will only reported a meaningful correlation ID if that has been injected into the context information via proper instrumentation.
 
-The available instrumentation libraries will be covered in the section [Request Instrumentation](../Request-Instrumentation).
+The available instrumentation libraries will be covered in the section [Request Instrumentation](./Request-Instrumentation).
