@@ -4,12 +4,12 @@ Jersey Container instrumentation is implemented as a combination of a [container
 # Enabling the Feature
 In order to make this feature available in your application, you need to add the corresponding library to your Maven dependencies in your application's pom.xml like this, assuming that you've also defined a property cf-logging-version that refers to the latest version of this feature:
 ```xml
-  <!-- We're using the Servlet Filter instrumentation -->
-  <dependency>
-    <groupId>com.sap.hcp.cf.logging</groupId>
-    <artifactId>cf-java-logging-support-jersey</artifactId>
-    <version>${cf-logging-version}</version>
-  </dependency>
+<!-- We're using the Servlet Filter instrumentation -->
+<dependency>
+   <groupId>com.sap.hcp.cf.logging</groupId>
+   <artifactId>cf-java-logging-support-jersey</artifactId>
+   <version>${cf-logging-version}</version>
+</dependency>
 ```
 
 # Enabling the Request/Response Filters
