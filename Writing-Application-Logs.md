@@ -13,30 +13,30 @@ As we're talking about application logs in this section, we're only using the [c
 ### Maven Dependencies
 
 ```xml
-  <!-- pulls cf-java-logging-support-core feature -->
-  <dependency>
-    <groupId>com.sap.hcp.cf.logging</groupId>
-    <artifactId>cf-java-logging-support-logback</artifactId>
-    <version>${cf-logging-version}</version>
-  </dependency>
-  <!-- logback -->
-  <dependency>
-    <groupId>ch.qos.logback</groupId>
-    <artifactId>logback-classic</artifactId>
-    <version>1.1.3</version>
-  </dependency>
+<!-- pulls cf-java-logging-support-core feature -->
+<dependency>
+   <groupId>com.sap.hcp.cf.logging</groupId>
+   <artifactId>cf-java-logging-support-logback</artifactId>
+   <version>${cf-logging-version}</version>
+</dependency>
+<!-- logback -->
+<dependency>
+   <groupId>ch.qos.logback</groupId>
+   <artifactId>logback-classic</artifactId>
+   <version>1.1.3</version>
+</dependency>
 ```
 ### Logging Configuration
 Our logback implementation provides a dedicated _logback encoder_ which you want to configure as your default in your `logback.xml` like this:
 
 ```xml
 <configuration debug="false" scan="false">
-    <appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
-       <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder"/>
-    </appender>
-    <root level="${LOG_ROOT_LEVEL:-WARN}">
-       <appender-ref ref="STDOUT-JSON" />
-    </root>
+   <appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder"/>
+   </appender>
+   <root level="${LOG_ROOT_LEVEL:-WARN}">
+      <appender-ref ref="STDOUT-JSON" />
+   </root>
 </configuration>
 ```
 
@@ -44,23 +44,23 @@ Our logback implementation provides a dedicated _logback encoder_ which you want
 ### Maven Dependencies
 
 ```xml
-  <!-- pulls cf-java-logging-support-core feature -->
-  <dependency>
-    <groupId>com.sap.hcp.cf.logging</groupId>
-    <artifactId>java-logging-support-log4j2</artifactId>
-    <version>${cf-logging-version}</version>
-  </dependency>
-  <!-- log4j2 including the slj4j implementation-->
-  <dependency>
-    <groupId>org.apache.logging.log4j</groupId>
-    <artifactId>log4j-slf4j-impl</artifactId>
-    <version>2.4.1</version>
-  </dependency>
-  <dependency>
-    <groupId>org.apache.logging.log4j</groupId>
-    <artifactId>log4j-core</artifactId>
-    <version>2.4.1</version>
-  </dependency>
+<!-- pulls cf-java-logging-support-core feature -->
+<dependency>
+   <groupId>com.sap.hcp.cf.logging</groupId>
+   <artifactId>java-logging-support-log4j2</artifactId>
+   <version>${cf-logging-version}</version>
+</dependency>
+<!-- log4j2 including the slj4j implementation-->
+<dependency>
+   <groupId>org.apache.logging.log4j</groupId>
+   <artifactId>log4j-slf4j-impl</artifactId>
+   <version>2.4.1</version>
+</dependency>
+<dependency>
+   <groupId>org.apache.logging.log4j</groupId>
+   <artifactId>log4j-core</artifactId>
+   <version>2.4.1</version>
+</dependency>
 ```
 ### Logging Configuration
 Our log4j2 implementation provides a dedicated _layout_ which you want to configure as your default in your `log4j2.xml` like this:
@@ -68,22 +68,22 @@ Our log4j2 implementation provides a dedicated _layout_ which you want to config
 ```xml
 <Configuration status="warn" strict="true" packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
    <Appenders>
-        <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
-            <JsonPatternLayout charset="utf-8"/>
-        </Console>
-  <Loggers>
-     <Root level="${LOG_ROOT_LEVEL:-WARN}">
-        <!-- Use 'STDOUT' instead for human-readable output -->
-        <AppenderRef ref="STDOUT-JSON" />
-     </Root>
-  </Loggers>
+      <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
+         <JsonPatternLayout charset="utf-8"/>
+      </Console>
+   <Loggers>
+      <Root level="${LOG_ROOT_LEVEL:-WARN}">
+         <!-- Use 'STDOUT' instead for human-readable output -->
+         <AppenderRef ref="STDOUT-JSON" />
+      </Root>
+   </Loggers>
 </Configuration>     
 ```
 # Logging Exceptions
 Whenever you need to report an exception, you most likely want to include (a part) of the stack trace in that message. To do so, you should simple use the standard pattern and pass the exception object as a parameter:
 
 ```Java
-    logger.error("some accompanying message", ex);
+logger.error("some accompanying message", ex);
 ```
 This will produce a formatted, single-line, log message which, instead of writing the stack trace as multiple lines, reports the stack trace within an additional array field `stacktrace` which will make the life of log parsers much easier.
 
@@ -99,10 +99,10 @@ We mentioned in the [Overview](./Overview) that there is one additional field `c
 In order to fill that field, you create [Marker](http://www.slf4j.org/api/org/slf4j/Marker.html) via the [MarkerFactory](http://www.slf4j.org/api/org/slf4j/MarkerFactory.html) utility class:
 
 ```Java
-  Marker dbCall = MarkerFactory.getMarker("db-call");
-  String logMsg = createMsg(request);
+Marker dbCall = MarkerFactory.getMarker("db-call");
+String logMsg = createMsg(request);
 
-  LOGGER.info(dbCall, logMsg);
+LOGGER.info(dbCall, logMsg);
 ```
 
 _Note: You can use almost any string for creating a marker, except for those used internally, which are defined in [Markers.java](https://github.com/SAP/cf-java-logging-support/blob/684ae20e1df12febcbcba9a3091943a518ff4d6a/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/Markers.java)._
@@ -115,7 +115,7 @@ import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField
 
 // stuff omitted for brevity 
 
-  LOGGER.info("Logging with custom field {}", customField("customKey", customValue"));
+LOGGER.info("Logging with custom field {}", customField("customKey", customValue"));
 ```
 
 # Mapped Diagnostic Contexts (MDC)
