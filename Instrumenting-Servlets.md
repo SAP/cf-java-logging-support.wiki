@@ -6,12 +6,12 @@ Servlet instrumentation is implemented as a standard [servlet filter](http://www
 In order to make this feature available in your application, you need to add the corresponding library to your Maven dependencies in your application's `pom.xml` like this, assuming that you've also defined a property `cf-logging-version` that refers to the latest version of this feature: 
 
 ```xml
-  <!-- We're using the Servlet Filter instrumentation -->
-  <dependency>
-    <groupId>com.sap.hcp.cf.logging</groupId>
-    <artifactId>cf-java-logging-support-servlet</artifactId>
-    <version>${cf-logging-version}</version>
-  </dependency>
+<!-- We're using the Servlet Filter instrumentation -->
+<dependency>
+   <groupId>com.sap.hcp.cf.logging</groupId>
+   <artifactId>cf-java-logging-support-servlet</artifactId>
+   <version>${cf-logging-version}</version>
+</dependency>
 ```
  
 # Enabling the Servlet Filter
@@ -19,11 +19,11 @@ The easiest way to enable that servlet filter is to declare it in your applicati
 
 ```xml
 <filter-name>request-logging</filter-name>
-  <filter-class>com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter</filter-class>
+   <filter-class>com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter</filter-class>
 </filter>
 <filter-mapping>
-  <filter-name>request-logging</filter-name>
-  <url-pattern>/*</url-pattern>
+   <filter-name>request-logging</filter-name>
+   <url-pattern>/*</url-pattern>
 </filter-mapping>
 ```
 
