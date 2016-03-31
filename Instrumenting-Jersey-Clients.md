@@ -6,12 +6,12 @@ _Note:The code snippets below are taken from the sample application. You may wan
 # Enabling the Feature
 In order to make this feature available in your application, you need to add the corresponding library to your Maven dependencies in your application's pom.xml like this, assuming that you've also defined a property cf-logging-version that refers to the latest version of this feature:
 ```xml
-  <!-- We're using the Servlet Filter instrumentation -->
-  <dependency>
-    <groupId>com.sap.hcp.cf.logging</groupId>
-    <artifactId>cf-java-logging-support-jersey</artifactId>
-    <version>${cf-logging-version}</version>
-  </dependency>
+<!-- We're using the Servlet Filter instrumentation -->
+<dependency>
+   <groupId>com.sap.hcp.cf.logging</groupId>
+   <artifactId>cf-java-logging-support-jersey</artifactId>
+   <version>${cf-logging-version}</version>
+</dependency>
 ```
 
 # Enabling the Request/Response Filters
@@ -32,7 +32,7 @@ Later on, whenever we make an outbound call, that config is passed to [ClientBui
 ```
 
 # Propagating Correlation IDs
-When the outbound call is made, it will most likely happen in a different thread. If so, the correlation id that may have been stored in the thread-local MDC will not be available and thus will mot be forwarded to the service that is called. 
+When the outbound call is made, it will most likely happen in a different thread. If so, the correlation id that may have been stored in the thread-local MDC will not be available and thus will not be forwarded to the service that is called. 
 In order to propagate the correlation id, you should use the utility class [ClientRequestUtils](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-jersey/src/main/java/com/sap/hcp/cf/logging/jersey/filter/ClientRequestUtils.java) to add the id to the request headers before making the outbound call:
 ```java
     forwReq = ClientRequestUtils.propagate(forwReq, headers);
