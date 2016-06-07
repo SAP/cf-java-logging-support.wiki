@@ -108,7 +108,7 @@ LOGGER.info(dbCall, logMsg);
 _Note: You can use almost any string for creating a marker, except for those used internally, which are defined in [Markers.java](https://github.com/SAP/cf-java-logging-support/blob/684ae20e1df12febcbcba9a3091943a518ff4d6a/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/Markers.java)._
 
 # Custom Fields
-While we provide quite a number of fields out of the boy, there might be situations where you need additional fields. If that's the case, you should pass them as additional parameters of type `CustomField` to your log message:
+While we provide quite a number of fields out of the box, there might be situations where you need additional fields. If that's the case, you should pass them as additional parameters of type `CustomField` to your log message:
 
 ```Java
 import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField;
