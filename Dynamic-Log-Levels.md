@@ -14,7 +14,8 @@ provided within an RSA-signed JWT token that also contains an expiry date.
 ## App-Configuration
 
 This feature is easy to use and requires only little extra configuration of the
-application. Depending on the logging framework in use, few additions have to be
+application. It is available with version 2.1.1 of the cf-java-logging-support or
+higher. Depending on the logging framework in use, few additions have to be
 made to the logback.xml or the log4j2.xml file as described below. Regardless of
 the framework, the public RSA key required to verify the JWT token's signature
 must be provided in the application's environment variables. Furthermore an
@@ -61,7 +62,7 @@ email of the issuer, the desired log-level, a timestamp for the time at which
 the token has been generated and a timestamp that represents the expiry date.
 The Java class [TokenCreator] can be used to create valid tokens.
 
-[TokenCreator]: ./cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java
+[TokenCreator]: ././././cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java
 
 #### Header
 
