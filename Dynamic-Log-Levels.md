@@ -76,7 +76,7 @@ The Java class [TokenCreator] can be used to create valid tokens.
 
 ```json
 {
-  "issuer": "firstname.lastname@sap.com",
+  "issuer": "<valid e-mail address>",
   "level": "TRACE",
   "iat": 1506016127,
   "exp": 1506188927
