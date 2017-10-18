@@ -62,7 +62,7 @@ email of the issuer, the desired log-level, a timestamp for the time at which
 the token has been generated and a timestamp that represents the expiry date.
 The Java class [TokenCreator] can be used to create valid tokens.
 
-[TokenCreator]: ././././cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java
+[TokenCreator]: https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java
 
 #### Header
 
