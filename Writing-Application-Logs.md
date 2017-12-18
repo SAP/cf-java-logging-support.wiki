@@ -54,12 +54,12 @@ Our logback implementation provides a dedicated _logback encoder_ which you want
 <dependency>
    <groupId>org.apache.logging.log4j</groupId>
    <artifactId>log4j-slf4j-impl</artifactId>
-   <version>2.4.1</version>
+   <version>2.8.2</version>
 </dependency>
 <dependency>
    <groupId>org.apache.logging.log4j</groupId>
    <artifactId>log4j-core</artifactId>
-   <version>2.4.1</version>
+   <version>2.8.2</version>
 </dependency>
 ```
 ### Logging Configuration
