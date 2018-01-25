@@ -3,13 +3,13 @@
 ## Summary
 
 Dynamic Log Levels enable application developers to set a specific log level for
-just one thread executed by their application. This feature allows to understand
-misbehavior of a live-system in detail for a specific request, without flooding
-the system with an enormous number of DEBUG level log messages emitted during 
-the processing of all other requests. This approach has the advantage that no
-unnecessary log messages need to be processed that might lead to quota
-exceedance. To avoid abuse of this feature, the dynamic log level has to be 
-provided within an RSA-signed JWT token that also contains an expiry date.
+one single request by adding a token in the request header. This feature allows 
+to understand misbehavior of a live-system in detail for a specific request, 
+without flooding the system with an enormous number of DEBUG level log messages 
+emitted during the processing of all other requests. This approach has the 
+advantage that no unnecessary log messages need to be processed that might lead 
+to quota exceedance. To avoid abuse of this feature, the dynamic log level has 
+to be provided within an RSA-signed JWT token that also contains an expiry date.
 
 ## App-Configuration
 
