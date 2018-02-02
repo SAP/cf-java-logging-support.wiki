@@ -35,6 +35,16 @@ In the console output of the sample application, you will also find a log line l
 
 As you can see, it shares all the context fields with application log messages. The log pattern fields though have been replaced by a set of _request metric_ fields, like, e.g., `response_status`, `response_time_ms`, and `response_size_b`.
 
+#### Logging Remote IPs:
+
+With version 2.1.2, the fields remote_IP, remote_HOST and remote_PORT are no longer logged by default in the request logs created by this library. Logging of these fields can be activated by adding the environment variable:
+
+```
+LOG_REMOTE_IP: true
+```
+An example for this can be found in the manifest.yml of the sample app: 
+https://github.com/SAP/cf-java-logging-support/blob/master/sample/manifest.yml
+
 ### Correlation IDs
 You may also notice that both log messages contain a field `correlation_id` which allows you to correlate an incoming request to application log messages that have been emitted during the cause of processing that request.
 
