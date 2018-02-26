@@ -35,15 +35,19 @@ In the console output of the sample application, you will also find a log line l
 
 As you can see, it shares all the context fields with application log messages. The log pattern fields though have been replaced by a set of _request metric_ fields, like, e.g., `response_status`, `response_time_ms`, and `response_size_b`.
 
-#### Logging Remote IPs:
+#### Logging Sensitive User Data:
 
-With version 2.1.2, the fields remote_IP, remote_HOST and remote_PORT are no longer logged by default in the request logs created by this library. Logging of these fields can be activated by adding the environment variable:
+With version 2.1.3, the fields remote_ip, remote_host, remote_port and x_forwarded_for as well as the fields referer and remote_user are no longer logged by default in the request logs created by this library. Logging of these fields can be activated by adding the environment variables:
 
-```
-LOG_REMOTE_IP: true
-```
-An example for this can be found in the manifest.yml of the sample app: 
-https://github.com/SAP/cf-java-logging-support/blob/master/sample/manifest.yml
+| Environment Variable | Optional Fields |
+| --- | --- |
+| ```LOG_SENSITIVE_CONNECTION_DATA: true``` | activates the fields remote_ip, remote_host, remote_port, x_forwarded_for|
+| ```LOG_REMOTE_USER: true``` | activates the field remote_user |
+| ```LOG_REFERER: true``` | activates the field referer |
+ 
+An example for this can be found in the manifest.yml of the sample app: https://github.com/SAP/cf-java-logging-support/blob/master/sample/manifest.yml
+ 
+**Caution**: in Version 2.1.2 logging of the remote_ip field could be activated via the environment variable ```LOG_REMOTE_IP: true```. This variable has been renamed to ```LOG_SENSITIVE_CONNECTION_DATA: true``` since it switches logging of more fields than just the remote_ip field.
 
 ### Correlation IDs
 You may also notice that both log messages contain a field `correlation_id` which allows you to correlate an incoming request to application log messages that have been emitted during the cause of processing that request.
