@@ -27,4 +27,16 @@ The easiest way to enable that servlet filter is to declare it in your applicati
 </filter-mapping>
 ```
 
+# Enabling the Servlet Filter in Spring Boot
 
+You can use FilterRegistrationBean to enable the servlet filter in Spring Boot. Add the following bean to your @Configuration file:
+
+```java
+@Bean
+public FilterRegistrationBean loggingFilter() {
+    FilterRegistrationBean filterRegistrationBean = new FilterRegistrationBean(new RequestLoggingFilter());
+    filterRegistrationBean.setName("request-logging");
+    filterRegistrationBean.addUrlPatterns("/*");
+    return filterRegistrationBean;
+}
+```
