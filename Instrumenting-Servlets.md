@@ -34,9 +34,11 @@ You can use FilterRegistrationBean to enable the servlet filter in Spring Boot. 
 ```java
 @Bean
 public FilterRegistrationBean loggingFilter() {
-    FilterRegistrationBean filterRegistrationBean = new FilterRegistrationBean(new RequestLoggingFilter());
-    filterRegistrationBean.setName("request-logging");
-    filterRegistrationBean.addUrlPatterns("/*");
-    return filterRegistrationBean;
+	FilterRegistrationBean filterRegistrationBean = new FilterRegistrationBean();
+	filterRegistrationBean.setFilter(new RequestLoggingFilter());
+	filterRegistrationBean.setName("request-logging");
+	filterRegistrationBean.addUrlPatterns("/*");
+	filterRegistrationBean.setDispatcherTypes(DispatcherType.REQUEST);
+	return filterRegistrationBean;
 }
 ```
