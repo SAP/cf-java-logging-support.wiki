@@ -118,7 +118,5 @@ import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField
 LOGGER.info("Logging with custom field {}", customField("customKey", customValue"));
 ```
 
-# Mapped Diagnostic Contexts (MDC)
-You can, of course, add additional information to log messages by putting it into the [MDC](http://www.slf4j.org/api/org/slf4j/MDC.html). These key/value pairs will show up as additional fields in the log message. In that sense, they are similar to custom fields, but will be emitted for all log messages as long as they are defined. 
 
 _Note:As we're using this technique internally to propagate context information across the call stack, there are a number of predefined context fields that cannot be set or overridden using MDC. Please refer to [LogContext.java](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java) for details._
