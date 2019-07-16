@@ -108,15 +108,5 @@ LOGGER.info(dbCall, logMsg);
 _Note: You can use almost any string for creating a marker, except for those used internally, which are defined in [Markers.java](https://github.com/SAP/cf-java-logging-support/blob/684ae20e1df12febcbcba9a3091943a518ff4d6a/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/Markers.java)._
 
 # Custom Fields
-While we provide quite a number of fields out of the box, there might be situations where you need additional fields. If that's the case, you should pass them as additional parameters of type `CustomField` to your log message:
 
-```Java
-import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField;
-
-// stuff omitted for brevity 
-
-LOGGER.info("Logging with custom field {}", customField("customKey", customValue"));
-```
-
-
-_Note:As we're using this technique internally to propagate context information across the call stack, there are a number of predefined context fields that cannot be set or overridden using MDC. Please refer to [LogContext.java](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java) for details._
+This feature is provided for the use with SAP Cloud Platform Application Logging. You can find detailed information on the [Custom Fields page](https://github.com/SAP/cf-java-logging-support/wiki/Custom-Fields).
