@@ -1,15 +1,19 @@
 # Dynamic Log Levels
 
-## Summary
+Dynamic Log Levels enable application developers to change the log level during
+the runtime of the application. No changes of the configuration file is required.
 
-Dynamic Log Levels enable application developers to set a specific log level for
-one single request by adding a token in the request header. This feature allows 
+cf-java-logging-support supports setting a specific log level for one single 
+request by adding a token in the request header. This feature allows 
 to understand misbehavior of a live-system in detail for a specific request, 
 without flooding the system with an enormous number of DEBUG level log messages 
 emitted during the processing of all other requests. This approach has the 
 advantage that no unnecessary log messages need to be processed that might lead 
 to quota exceedance. To avoid abuse of this feature, the dynamic log level has 
 to be provided within an RSA-signed JWT token that also contains an expiry date.
+
+There is a simple extension point to enable custom implementation of different
+approaches to dynamic log levels. This feature is described at the end of this article.
 
 ## App-Configuration
 
@@ -83,3 +87,9 @@ The Java class [TokenCreator] can be used to create valid tokens.
   "exp": 1506188927
 }
 ```
+
+## Extension Points for Custom Development
+
+Dynamic Log Levels are managed by the MDC field ["dynamic-log-level"](https://github.com/SAP/cf-java-logging-support/blob/142c70d01cb8421c1f446a4d78afeff284be35af/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/helper/DynamicLogLevelHelper.java#L9). The value of this field is checked by the configured filters of the above configuration. If present, any log messages with a level equal or above this value is emitted regardless of the logger.
+
+To provide an alternative approach to dynamic log levels, all you have to do is to put the current log level in the MDC field "dynamic-log-level". The configuration from above will ensure, that this log level is then applied to all log messages. 
