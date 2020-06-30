@@ -20,7 +20,7 @@ This line actually stems from the following [log statement in the code](https://
 		LOGGER.info("Picked greeting : {}", greeting);
 ````
 
-The fields that should be familiar to you are `logger`, `thread`, `level`, and `msg` and directly correspond to pattern fields known from log4j2 or logback. There is, of course, also a "date" included in that message, but we've decided to call that field `written_at`. Next to it is a field `written_ts` which represents the "timestamp" when the message was written (using `System.nanoTime()`).
+The fields that should be familiar to you are `logger`, `thread`, `level`, and `msg` and directly correspond to pattern fields known from log4j2 or logback. There is, of course, also a "date" included in that message, but we've decided to call that field `written_at`. Next to it is a field `written_ts` which represents the "timestamp" when the message was written (using `System.currentTimeMillis() * 1000000`).
 
 The field `categories` may contain additional category keys that can be later used to filter log messages by specific categories. How this field can be filled is covered in more detail in the section [Writing Application Logs](./Writing-Application-Logs).
 
