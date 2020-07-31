@@ -50,7 +50,7 @@ Our logback implementation provides a dedicated _logback encoder_ which you want
    <artifactId>java-logging-support-log4j2</artifactId>
    <version>${cf-logging-version}</version>
 </dependency>
-<!-- log4j2 including the slj4j implementation-->
+<!-- log4j2 including the slf4j implementation-->
 <dependency>
    <groupId>org.apache.logging.log4j</groupId>
    <artifactId>log4j-slf4j-impl</artifactId>
