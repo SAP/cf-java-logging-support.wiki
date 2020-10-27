@@ -17,13 +17,14 @@ approaches to dynamic log levels. This feature is described at the end of this a
 
 ## App-Configuration
 
-This feature is easy to use and requires only little extra configuration of the
-application. It is available with version 2.1.1 of the cf-java-logging-support or
-higher. Depending on the logging framework in use, few additions have to be
-made to the logback.xml or the log4j2.xml file as described below. Regardless of
-the framework, the public RSA key required to verify the JWT token's signature
-must be provided in the application's environment variables. Furthermore an
-individually chosen name for the HTTPS header field can also be specified here.
+This feature is easy to use and requires only little extra configuration of the application. 
+It is available with version 2.1.1 of the cf-java-logging-support or higher. 
+Depending on the logging framework in use, few additions have to be made to the logback.xml or the log4j2.xml file as described below. 
+In version 3.2.0 new filters were introduced to limit packages or classes, that should log at a different level.
+
+Regardless of the framework, the public RSA key required to verify the JWT token's 
+signature must be provided in the application's environment variables. 
+Furthermore an individually chosen name for the HTTPS header field can also be specified here.
 
 ### Environment Variables
 
@@ -35,8 +36,27 @@ individually chosen name for the HTTPS header field can also be specified here.
 
 ### Logback Specific Configuration
 
-In the logback.xml file, a turbofilter has to be defined by adding the following
-line to the configuration element:
+Filtering log events for dynamic log levels is implemented with Turbofilters.
+In version 3.2.0 a new filter was added, that allows specification of the classes and packages to filter on.
+The old filter was kept for compatibility.
+
+#### Filtering with Package Support
+
+Filtering with package support will only emit log messages with a log level allowed by the JWT token,
+if the originating class is in one of the packages specified in the JWT token.
+All other messages will be subjected to the statically declared rules of the configuration file.
+In the logback.xml file, add the following turbo filter:
+
+```xml
+<turboFilter class="com.sap.hcp.cf.logback.filter.DynamicLevelPrefixLoggerTurboFilter" />
+```
+
+#### Filtering without Package Support (Legacy approach)
+
+This is the old filter, that was introduced in version 2.1.1.
+It will filter all messages for the log level allowed by the JWT token.
+However, it will reject all messages not allowed by the token.
+In the logback.xml file, add the following turbo filter:
 
 ```xml
 <turboFilter class="com.sap.hcp.cf.logback.filter.CustomLoggingTurboFilter" />
@@ -44,7 +64,27 @@ line to the configuration element:
 
 ### Log4j2 Specific Configuration
 
-In the log4j2.xml file, add the following to the configuration element:
+Filtering log events for dynamic log levels is implemented with Filters.
+In version 3.2.0 a new filter was added, that allows specification of the classes and packages to filter on.
+The old filter was kept for compatibility.
+
+#### Filtering with Package Support
+
+Filtering with package support will only emit log messages with a log level allowed by the JWT token,
+if the originating class is in one of the packages specified in the JWT token.
+All other messages will be subjected to the statically declared rules of the configuration file.
+In the log4j2 file, add the following filter:
+
+```xml
+<DynamicLevelPrefixLoggerFilter />
+```
+
+#### Filtering without Package Support (Legacy approach)
+
+This is the old filter, that was introduced in version 2.1.1.
+It will filter all messages for the log level allowed by the JWT token.
+However, it will reject all messages not allowed by the token.
+In the log4j2.xml file, add the following filter:
 
 ```xml
 <DynamicThresholdFilter key="dynamic_log_level"
@@ -64,6 +104,8 @@ In the log4j2.xml file, add the following to the configuration element:
 A valid JWT token should be signed with RS256. Its payload should contain the
 email of the issuer, the desired log-level, a timestamp for the time at which
 the token has been generated and a timestamp that represents the expiry date.
+If you are using the new filters introduced in version 3.2.0, you must add a 
+list of comma-separated packages, the filtering applies to.
 The Java class [TokenCreator] can be used to create valid tokens.
 
 [TokenCreator]: https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java
@@ -83,6 +125,7 @@ The Java class [TokenCreator] can be used to create valid tokens.
 {
   "issuer": "<valid e-mail address>",
   "level": "TRACE",
+  "packages": "com.sap.hcp.cf.logging.servlet.filter,com.sap.hcp.cf.logging.common"
   "iat": 1506016127,
   "exp": 1506188927
 }
