@@ -125,7 +125,7 @@ The Java class [TokenCreator] can be used to create valid tokens.
 {
   "issuer": "<valid e-mail address>",
   "level": "TRACE",
-  "packages": "com.sap.hcp.cf.logging.servlet.filter,com.sap.hcp.cf.logging.common"
+  "packages": "com.sap.hcp.cf.logging.servlet.filter,com.sap.hcp.cf.logging.common",
   "iat": 1506016127,
   "exp": 1506188927
 }
