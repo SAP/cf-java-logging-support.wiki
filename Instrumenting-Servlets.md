@@ -92,6 +92,8 @@ The following table gives an overview of the available feature and the respectiv
 The order of that table corresponds to the ordering these features are applied in the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java).
 Most filters add fields to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java), which leads to emitting these fields as part of the JSON log messages generated during request handling.
 By customizing the filter registration, you can choose what filters to apply on which parts of your application explicitly.
+To ease extensions, the static method `RequestLoggingFilter.getDefaultFilters()`returns a freshly generated array of filter instances in the order used by the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java).
+
 
 ### Features and Filters
 
