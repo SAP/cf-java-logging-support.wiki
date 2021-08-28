@@ -351,7 +351,7 @@ The main benefits of creating these logs in the library are:
 
 * metrics in particular response times are determined for the application and do not include network hops due to routing
 * request logs can be customized by the other features, such as correlation ids and custom headers
-* the logs are generated regardsless of the application deployment, e.g. they do not rely on the CF Gorouter
+* the logs are generated regardless of the application deployment, e.g. they do not rely on the CF Gorouter
 
 Request logs are emitted in JSON format.
 See the [exported fields for request metrics](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/request-metrics/docs/fields.asciidoc) for details.
@@ -385,6 +385,7 @@ The following table shows the properties and the kind of configuration.
 | include sensitive data | environment variable "LOG_SENSITIVE_CONNECTION_DATA" |
 | include remote user    | environment variable "LOG_REMOTE_USER" |
 | include referrer       | environment variable "LOG_REFERER" |
+| include x-ssl-headers  | environment variable "LOG_SSL_HEADERS" |
 
 ###### Disabling Generation of Request Logs
 
