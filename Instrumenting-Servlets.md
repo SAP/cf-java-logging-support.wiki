@@ -450,6 +450,25 @@ The following table shows what data can be enabled by which variable.
 
 **Note:** Due to Load-Balancing in CF, the remote data may refer to the Gorouter and not the user client.
 
+###### Inclusion of SSL Verification Headers
+
+HA-Proxy can be configured to terminate ssl connections and forward the verification as http headers to the application. 
+See [the HA-Proxy Documentation](https://www.haproxy.com/blog/ssl-client-certificate-information-in-http-headers-and-logs/) for details. 
+This results in eight possible headers attached to the http request:
+
+* x-ssl
+* x-ssl-client-verify
+* x-ssl-client-subject-dn
+* x-ssl-client-subject-cn
+* x-ssl-client-issuer-dn
+* x-ssl-client-notbefore
+* x-ssl-client-notafter
+* x-ssl-client-session-id
+
+These headers might be logged as fields within the request logs with hyphens replaced by underscores. 
+In any case, these fields are only emitted, when explicitly enabled.
+This is achieved by providing the environment variable `LOG_SSL_HEADERS` with a value of `true`.
+
 #### LogContext to Request Attribute
 
 The Java Servlet API 3.0 introduced asynchronous request handling. 
