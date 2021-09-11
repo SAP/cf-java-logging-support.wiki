@@ -2,7 +2,7 @@ _Disclaimer: This page describes a feature, that is designed for the use with SA
 
 ## Introduction to Custom Fields
 
-Within the SAP Cloud Platform log messages are indexed into Elasticsearch. They can be searched by any terms (words) appearing in any field of the emitted JSON object. But only certain predefined fields are included as indexed field, which allows filtering and limiting searches on those fields. These predefined fields are known as **Context Fields** in the library and exposed via `LogContext. getContextFieldsKeys()` ([c.f. LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java#L69)). More detailed information is available as [asciidoc](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/app-logs/docs/fields.asciidoc).
+Within the SAP Business Techonolgy Platform log messages are indexed into Elasticsearch. They can be searched by any terms (words) appearing in any field of the emitted JSON object. But only certain predefined fields are included as indexed field, which allows filtering and limiting searches on those fields. These predefined fields are known as **Context Fields** in the library and exposed via `LogContext. getContextFieldsKeys()` ([c.f. LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java#L69)). More detailed information is available as [asciidoc](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/app-logs/docs/fields.asciidoc).
 
 Users can add so called **Custom Fields**. These are key-value-pairs, that can be provided in two ways:
 
@@ -11,7 +11,7 @@ Users can add so called **Custom Fields**. These are key-value-pairs, that can b
 
 Any such field will be added to the JSON message as a top-level entity. Log message parameters take precedence over MDC fields. Hence, it is possible to overwrite MDC fields by this feature.
 
-Within SAP Cloud Platform Application Logging only the Context Fields will be parsed and indexed in Elasticsearch. In order to extend this to **Custom Fields**, these fields have to be sent as a nested object within the JSON message. This is achieved by declaring all possible custom fields in the logging configuration (s.b.). Then the key-value-pairs will be indexed as _keyword_ fields in Elasticsearch. This allows users to use these fields in custom queries and visualisations to improve their Elasticsearch experience. The generated JSON structure for one custom field looks like this:
+Within SAP BTP Application Logging service only the Context Fields will be parsed and indexed in Elasticsearch. In order to extend this to **Custom Fields**, these fields have to be sent as a nested object within the JSON message. This is achieved by declaring all possible custom fields in the logging configuration (s.b.). Then the key-value-pairs will be indexed as _keyword_ fields in Elasticsearch. This allows users to use these fields in custom queries and visualisations to improve their Elasticsearch experience. The generated JSON structure for one custom field looks like this:
 
 ```json
 {
