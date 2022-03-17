@@ -1,4 +1,4 @@
-_Disclaimer: This page describes a feature, that is designed for the use with SAP Cloud Platform Application Logging. If you use this library outside this environment, it will most likely not be needed._
+_Disclaimer: This page describes a feature, that is designed for the use with SAP BTP Application Logging. If you use this library outside this environment, it will most likely not be needed._
 
 ## Introduction to Custom Fields
 
