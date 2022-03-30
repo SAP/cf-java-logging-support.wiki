@@ -1,26 +1,39 @@
 # Java Logging Support for Cloud Foundry
 
-This is a collection of support libraries for Java applications running on Cloud Foundry that serve two main purposes: It provides (a) means to emit _structured application log messages_ and (b) instrument parts of your application stack to _collect request metrics_.
+This repository contains a collection of support libraries for Java applications. They serve two main purposes:
 
-When we say structured, we actually mean _in JSON format_. In that sense, it shares ideas with [logstash-logback-encoder](https://github.com/logstash/logstash-logback-encoder) (and a first internal version was actually based on it), but takes a simpler approach as we want to ensure that these structured messages adhere to standardized formats. With such standardized formats in place, it becomes much easier to ingest, process and search such messages in log analysis stacks like, e.g., [ELK](https://www.elastic.co/webinars/introduction-elk-stack).
+1. Provide means to emit _structured application log messages_ in JSON format.
+2. Instrument parts of your application stack to _collect request metrics_ in a JSON request log.
+
+The libraries take an opinionated approach on the fields contained in the generated JSON. It produces a standard format, that can be easier parsed and analysed in log analysis services. Details on the standard fields can be found in the fields.yml files for [application logs](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/app-logs/etc/fields.yml) and [request logs](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/request-metrics/etc/fields.yml). With proper configuration those fields should be populated automatically. Users can change the field values add additional fields known as _custom fields_ to the generated messages. See the article on [Custom Fields](./Custom-Fields) for details.
+
+The library contains special support to add application metadata from a Cloud Foundry runtime environment, such as application id and name. This support is now optional, since the runtime usually sends these metadata in a side-channel when exporting the logs. See the article on [Writing Application Logs](./Writing-Application-Logs) for configuration details.
 
 ## A Short Overview of the Log Formats
-While the full specification of the log formats can be found in the [beats folder](../../cf-java-logging-support-core/beats), we start off with a short overview of what messages would look like when using these support libraries.
+
+cf-java-loggging-support will generate two kind of log messages. While the full specification of the log formats can be found in the [beats folder](../../cf-java-logging-support-core/beats), we start off with a short overview of what messages would look like when using these support libraries.
 
 ### Application Logs
-If you run the [sample application](../../sample) locally and access it's [default page](http://localhost:8080/logging-sample-app/) you'll see a log line printed to the console similar to this:
+
+You can run the [sample application](../../spring-boot-sample) locally and create a simple log message with the following curl command:
 
 ```
-{ "written_at":"2016-03-24T09:22:14.085Z","written_ts":25268028630425,"component_type":"application","component_id":"-","space_name":"-","component_name":"-","component_instance":"0","organization_id":"-","correlation_id":"83b522f3-bdd6-49cd-82c6-b269bf17658c","organization_name":"-","space_id":"-","request_id":"-","container_id":"-","type":"log","logger":"com.sap.hcp.cf.sample.PickGreeting","thread":"http-bio-8080-exec-3","level":"INFO","categories":[],"msg":"Picked greeting : Bonjour!" }
+curl -X POST -u user:secret 'localhost:8080/log/test/info?m=Hello+cf-java-logging-support!'
 ```
 
-This line actually stems from the following [log statement in the code](https://github.com/SAP/cf-java-logging-support/blob/8352387f7b11aef3a4ae094c1b36c4f4659b616b/sample/src/main/java/com/sap/hcp/cf/sample/PickGreeting.java#L30)
+The response will be `Generated info log with message: "Hello cf-java-logging-support!" with the following associated _application log:_
+
+```
+{"msg":"Hello cf-java-logging-support!","level":"INFO","written_ts":"1648619448171070000","logger":"test","thread":"http-nio-8080-exec-1","type":"log","message_count":19,"correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d","written_at":"2022-03-30T05:50:48.171070Z"}
+```
+
+This line actually stems from the following [log statement in the code](https://github.com/SAP/cf-java-logging-support/blob/eae0dc4e32d5b173bfc8aaca8c35defaf83321bb/sample-spring-boot/src/main/java/com/sap/hcp/cf/logging/sample/springboot/controller/LogController.java#L45)
 
 ```Java
-		LOGGER.info("Picked greeting : {}", greeting);
+    logger.info(message);
 ````
 
-The fields that should be familiar to you are `logger`, `thread`, `level`, and `msg` and directly correspond to pattern fields known from log4j2 or logback. There is, of course, also a "date" included in that message, but we've decided to call that field `written_at`. Next to it is a field `written_ts` which represents the "timestamp" when the message was written (using `System.currentTimeMillis() * 1000000`).
+The fields that should be familiar to you are `logger`, `thread`, `level`, and `msg` and directly correspond to pattern fields known from log4j2 or logback. There is, of course, also a "date" included in that message, but we've decided to call that field `written_at`. Next to it is a field `written_ts` which represents the "timestamp" when the message was written with nanosecond precision.
 
 The field `categories` may contain additional category keys that can be later used to filter log messages by specific categories. How this field can be filled is covered in more detail in the section [Writing Application Logs](./Writing-Application-Logs).
 
@@ -30,7 +43,7 @@ The remaining fields provide _context information_ that is either derived from i
 In the console output of the sample application, you will also find a log line like this:
 
 ```
-{ "written_at":"2016-03-24T09:22:14.102Z","written_ts":25268044216240,"component_type":"application","component_id":"-","space_name":"-","component_name":"-","component_instance":"0","organization_id":"-","correlation_id":"83b522f3-bdd6-49cd-82c6-b269bf17658c","organization_name":"-","space_id":"-","request_id":"-","container_id":"-","type":"request","request":"/logging-sample-app/","referer":"-","response_sent_at":"2016-03-24T09:22:14.089Z","response_status":200,"method":"GET","response_size_b":4039,"request_size_b":-1,"remote_port":"54559","layer":"[SERVLET]","remote_host":"0:0:0:0:0:0:0:1","x_forwarded_for":"-","remote_user":"-","protocol":"HTTP/1.1","remote_ip":"0:0:0:0:0:0:0:1","response_content_type":"text/html;charset=UTF-8","request_received_at":"2016-03-24T09:22:13.925Z","response_time_ms":163.783938,"direction":"IN"}
+{"categories":["request"],"request":"/log/test/info?m=Hello+cf-java-logging-support!","request_size_b":-1,"logger":"com.sap.hcp.cf.logging.servlet.filter.RequestLogger","type":"request","layer":"[SERVLET]","protocol":"HTTP/1.1","remote_ip":"redacted","response_content_type":"text/plain;charset=ISO-8859-1","request_received_at":"2022-03-30T05:50:47.986380Z","written_at":"2022-03-30T05:50:48.196559Z","response_time_ms":208.262,"direction":"IN","response_sent_at":"2022-03-30T05:50:48.194642Z","response_status":200,"method":"POST","level":"INFO","response_size_b":66,"written_ts":"1648619448196559000","remote_port":"redacted","thread":"http-nio-8080-exec-1","message_count":20,"remote_host":"redacted","correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d"}
 ```
 
 As you can see, it shares all the context fields with application log messages. The log pattern fields though have been replaced by a set of _request metric_ fields, like, e.g., `response_status`, `response_time_ms`, and `response_size_b`.
