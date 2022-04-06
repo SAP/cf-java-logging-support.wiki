@@ -27,6 +27,7 @@ As we're talking about application logs in this section, we're only using the [c
 </dependency>
 ```
 ### Logging Configuration
+
 Our logback implementation provides a dedicated _logback encoder_ which you want to configure as your default in your `logback.xml` like this:
 
 ```xml
@@ -39,6 +40,41 @@ Our logback implementation provides a dedicated _logback encoder_ which you want
    </root>
 </configuration>
 ```
+
+There are several extensions to customise the generated log messages.
+They can be configured by additional elements within the `<encoder>` tags.
+The following example shows the available configurations:
+
+```xml
+<configuration debug="false" scan="false">
+   <appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder">
+         <maxStacktraceSize>56320</maxStacktraceSize>
+         <sendDefaultValues>false</sendDefaultValues>
+	 <contextFieldSupplier>com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier</contextFieldSupplier>
+         <logbackContextFieldSupplier>MyLogbackContextFieldSupplier</logbackContextFieldSupplier>
+         <charset>utf8</charset>
+         <jsonBuilder>MyJsonBuilder</jsonBuilder>
+         <customField>myCustomFieldName</customField>
+         <retainField>myCustomFieldName</retainField>
+      </encoder>
+   </appender>
+   <root level="${LOG_ROOT_LEVEL:-WARN}">
+      <appender-ref ref="STDOUT-JSON" />
+   </root>
+</configuration>
+```
+
+| XML-Element | Default (if omitted) | Explanation |
+|-------------|----------------------|-------------|
+| `<maxStacktraceSize>` | 56320 | Maximal size of an untruncated stacktrace. If the actual size exceeds the value the library will truncate the middle third of the stacktrace to avoid generation of too large messages. |
+| `<sendDefaultValues>` | `false` | Do not send fields with default values, e.g. "-" for strings. By default this keeps messages small. Set to `true`, if you want to ensure all fields are always emitted. |
+| `<contextFieldSupplier>` | [] | Will create an instance of the configured class implementing [ContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/serialization/ContextFieldSupplier.java) to add additional fields to the log messages. To add CloudFoundry environment variables to identify the application add `com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier` from the example. Note that this information is usually added as envelope data by CF in either syslog structured data or RLP firehose envelops. |
+| `<logbackContextFieldSupplier>`| [] |  Will create an instance of the configured class implementing [LogbackContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-logback/src/main/java/com/sap/hcp/cf/logback/converter/api/LogbackContextFieldSupplier.java) to add additiional fields to the log messages. This interface allows inspection of the logback ILoggingEvent including parsing the original log message. |
+| `<charset>` | utf8 | Sets the encoding of the output stream used for message creation. If the charset is changed, the JSON.Builder most likely needs changing as well. |
+| `<jsonBuilder>` | `JSON.builder()` | Will create an instance of the configured class as JSON.Builder. This allows modification of the generated JSON, e.g. special escaping or formatting. |
+
+Note: To retain the log messages from versions before 3.6.0, you need to configure `<sendDefaultValues>` and `<contextFieldSupplier>` as in the example.
 
 ## Using log4j2
 ### Maven Dependencies
