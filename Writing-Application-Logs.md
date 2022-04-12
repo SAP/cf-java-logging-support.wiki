@@ -53,7 +53,7 @@ The following example shows the available configurations:
          <sendDefaultValues>false</sendDefaultValues>
 	 <contextFieldSupplier>com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier</contextFieldSupplier>
          <logbackContextFieldSupplier>MyLogbackContextFieldSupplier</logbackContextFieldSupplier>
-         <charset>utf8</charset>
+         <charset>utf-8</charset>
          <jsonBuilder>MyJsonBuilder</jsonBuilder>
          <customField>myCustomFieldName</customField>
          <retainField>myCustomFieldName</retainField>
@@ -71,8 +71,10 @@ The following example shows the available configurations:
 | `<sendDefaultValues>` | `false` | Do not send fields with default values, e.g. "-" for strings. By default this keeps messages small. Set to `true`, if you want to ensure all fields are always emitted. |
 | `<contextFieldSupplier>` | [] | Will create an instance of the configured class implementing [ContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/serialization/ContextFieldSupplier.java) to add additional fields to the log messages. To add CloudFoundry environment variables to identify the application add `com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier` from the example. Note that this information is usually added as envelope data by CF in either syslog structured data or RLP firehose envelops. |
 | `<logbackContextFieldSupplier>`| [] |  Will create an instance of the configured class implementing [LogbackContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-logback/src/main/java/com/sap/hcp/cf/logback/converter/api/LogbackContextFieldSupplier.java) to add additiional fields to the log messages. This interface allows inspection of the logback ILoggingEvent including parsing the original log message. |
-| `<charset>` | utf8 | Sets the encoding of the output stream used for message creation. If the charset is changed, the JSON.Builder most likely needs changing as well. |
+| `<charset>` | utf-8 | Sets the encoding of the output stream used for message creation. If the charset is changed, the JSON.Builder most likely needs changing as well. |
 | `<jsonBuilder>` | `JSON.builder()` | Will create an instance of the configured class as JSON.Builder. This allows modification of the generated JSON, e.g. special escaping or formatting. |
+
+For documentation on `<customField>` and `<retainField>` see the article on [Custom Fields](./Custom-Fields).
 
 Note: To retain the log messages from versions before 3.6.0, you need to configure `<sendDefaultValues>` and `<contextFieldSupplier>` as in the example.
 
@@ -90,12 +92,12 @@ Note: To retain the log messages from versions before 3.6.0, you need to configu
 <dependency>
    <groupId>org.apache.logging.log4j</groupId>
    <artifactId>log4j-slf4j-impl</artifactId>
-   <version>2.8.2</version>
+   <version>2.17.2</version>
 </dependency>
 <dependency>
    <groupId>org.apache.logging.log4j</groupId>
    <artifactId>log4j-core</artifactId>
-   <version>2.8.2</version>
+   <version>2.17.2</version>
 </dependency>
 ```
 ### Logging Configuration
@@ -105,7 +107,7 @@ Our log4j2 implementation provides a dedicated _layout_ which you want to config
 <Configuration status="warn" strict="true" packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
    <Appenders>
       <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
-         <JsonPatternLayout charset="utf-8"/>
+         <JsonPatternLayout />
       </Console>
    <Loggers>
       <Root level="${LOG_ROOT_LEVEL:-WARN}">
@@ -115,6 +117,43 @@ Our log4j2 implementation provides a dedicated _layout_ which you want to config
    </Loggers>
 </Configuration>     
 ```
+
+There are several extensions to customise the generated log messages.
+They can be configured by additional attributes or elements within the `<JsonPatternLayout>` tag.
+The following example shows the available configurations:
+
+```xml
+<Configuration status="warn" strict="true" packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
+   <Appenders>
+      <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
+         <JsonPatternLayout charset="utf-8" jsonBuilder="MyJsonBuilder" maxStacktraceSize="56329" sendDefaultValues="false">
+            <contextFieldSupplier class="com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier" />
+            <log4jContextFieldSupplier class="MyLog4jContextFieldSupplier" />
+            <customField mdcKeyName="custom-field" retainOriginal="true" />
+         </JsonPatternLayout>
+      </Console>
+   <Loggers>
+      <Root level="${LOG_ROOT_LEVEL:-WARN}">
+         <!-- Use 'STDOUT' instead for human-readable output -->
+         <AppenderRef ref="STDOUT-JSON" />
+      </Root>
+   </Loggers>
+</Configuration>
+```
+
+| XML-Attribute/Element | Default (if omitted) | Explanation |
+|-----------------------|----------------------|-------------|
+| `charset` | utf-8 | Sets the encoding of the output stream used for message creation. If the charset is changed, the JSON.Builder most likely needs changing as well. |
+| `jsonBuilder` | `JSON.builder()` | Will create an instance of the configured class as JSON.Builder. This allows modification of the generated JSON, e.g. special escaping or formatting. |
+| `maxStacktraceSize` | 56320 | Maximal size of an untruncated stacktrace. If the actual size exceeds the value the library will truncate the middle third of the stacktrace to avoid generation of too large messages. |
+| `sendDefaultValues` | `false` | Do not send fields with default values, e.g. "-" for strings. By default this keeps messages small. Set to `true`, if you want to ensure all fields are always emitted. |
+| `<contextFieldSupplier>` | [] | Will create an instance of the configured class implementing [ContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/serialization/ContextFieldSupplier.java) to add additional fields to the log messages. To add CloudFoundry environment variables to identify the application add `com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier` from the example. Note that this information is usually added as envelope data by CF in either syslog structured data or RLP firehose envelops. |
+| `<log4jContextFieldSupplier>`| [] |  Will create an instance of the configured class implementing [Log4jContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-log4j2/src/main/java/com/sap/hcp/cf/log4j2/converter/api/Log4jContextFieldSupplier.java) to add additiional fields to the log messages. This interface allows inspection of the logback ILoggingEvent including parsing the original log message. |
+
+For documentation on `<customField>` and `<retainField>` see the article on [Custom Fields](./Custom-Fields).
+
+Note: To retain the log messages from versions before 3.6.0, you need to configure `<sendDefaultValues>` and `<contextFieldSupplier>` as in the example.
+
 # Logging Exceptions
 Whenever you need to report an exception, you most likely want to include (a part) of the stack trace in that message. To do so, you should simple use the standard pattern and pass the exception object as a parameter:
 
