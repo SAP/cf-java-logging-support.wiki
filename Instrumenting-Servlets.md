@@ -206,13 +206,13 @@ public interface HttpHeader {
 
 The default headers are defined in [HttpHeaders](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/request/HttpHeaders.java).
 
-###### Custom Header Example: W3C Trace Context
+###### Custom Header Example: W3C Trace State
 
 The [W3C Trace Context](https://www.w3.org/TR/trace-context/) defines two HTTP headers for tracing requests: `traceparent` and `tracestate`.
-`traceparent` can be used as a correlation id, when extracted from the request.
-The implementation would look like this:
+`traceparent` is already support by default. 
+You can add support for `tracestate` with the following implementation:
 ```java
-public class W3cTraceParent implements HttpHeader {
+public class W3cTraceState implements HttpHeader {
 
     @Override
     public boolean isPropagated() {
@@ -221,12 +221,12 @@ public class W3cTraceParent implements HttpHeader {
 
     @Override
     public String getName() {
-        return "traceparent";
+        return "tracestate";
     }
 
     @Override
     public String getField() {
-        return "w3c_traceparent";
+        return "w3c_tracestate";
     }
 
     @Override
@@ -244,7 +244,7 @@ public class W3cTraceParent implements HttpHeader {
 This implementation can now be used in the [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java):
 
 ```java
-Filter extendedHeaderFilter = new AddHttpHeadersToLogContextFilter(HttpHeaders.propagated(), new W3cTraceParent());
+Filter extendedHeaderFilter = new AddHttpHeadersToLogContextFilter(HttpHeaders.propagated(), new W3cTraceState());
 ```
 This adds the new header to the default headers provided by the library.
 
