@@ -2,6 +2,15 @@ Servlet instrumentation enables application developers to enhance log messages w
 It is implemented as a standard [servlet filter](http://www.oracle.com/technetwork/java/filters-137243.html) as defined in the [Java Servlet Specification, Version 3.0 ](https://www.jcp.org/en/jsr/detail?id=315).
 There are several distinct feature, that can be configured separately.
 
+We provide two versions of the servlet instrumentation to address the packaging switch from `javax.servlet` to `jakarta.servlet`:
+
+* cf-java-logging-support-servlet using `javax.servlet` in version 3.1
+* cf-java-logging-support-servlet-jakarta usin `jakarta.servlet` in version 5.0
+
+Both artefacts contain the same classes and provide the same features.
+Depending on your project setup, you can choose the matching dependency version.
+For example, when building Spring Boot 3.0 apps, choose the Jakarta version.
+
 ## Quick Start Guide
 
 Request instrumentation is configured by adding the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) to your servlet configuration.
@@ -9,13 +18,15 @@ This filter contains the full feature set and is a good general approach for mos
 Custom configurations are described in section [Customizing Request Filtering](#customizing-request-filtering).
 You only need to take two steps:
 
-* [add the `cf-java-logging-support-servlet` dependency](#adding-the-maven-dependency)
+* [add the `cf-java-logging-support-servlet(-jakarta)` dependency](#adding-the-maven-dependency)
 * [register `com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter` in your servlet context](#registering-the-servlet-filter)
 
 ### Adding the Maven Dependency
 
-Add the following Maven dependency to your `pom.xml`.
+Add either of the following Maven dependencies to your `pom.xml`.
 It contains all required classes to provide request instrumentation for your application.
+
+For `javax.servlet` support (Java 8 and before):
 
 ```xml
 <!-- We're using the Servlet Filter instrumentation -->
@@ -26,8 +37,18 @@ It contains all required classes to provide request instrumentation for your app
 </dependency>
 ```
 
-Either configure a property `cf-logging-version` with the current library version or just put it in the `<version>` tag.
+For `jakarta.servlet` support (Java 11 and beyond):
 
+```xml
+<!-- We're using the Servlet Filter instrumentation -->
+<dependency>
+   <groupId>com.sap.hcp.cf.logging</groupId>
+   <artifactId>cf-java-logging-support-servlet-jakarta</artifactId>
+   <version>${cf-logging-version}</version>
+</dependency>
+```
+
+Either configure a property `cf-logging-version` with the current library version or just put it in the `<version>` tag.
  
 ### Registering the Servlet Filter
 
@@ -66,7 +87,7 @@ public FilterRegistrationBean loggingFilter() {
 
 If you use Spring Security, the above registration will register the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) **after** the Spring Security filter. 
 So request instrumentation will only happen after a request is accepted.
-If you want to have request intrumenation for all requests, add the following line to raise the order in the `FilterRegistrationBean`:
+If you want to have request intrumentation for all requests, add the following line to raise the order in the `FilterRegistrationBean`:
 
 ```java
    filterRegistrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
