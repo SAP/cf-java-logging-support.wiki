@@ -173,6 +173,8 @@ It can be run as a Java application after you adapted some constants to your req
 
 ## Extending Dynamic Log Levels
 
+> Note: This section describes the API before version 4.0.0. with that version, the classes have been refactored and the API has changed.
+
 The overall flow of a dynamic log level change is a follows:
 
 1. A JWT header of an incoming request is extracted by the [DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java).
