@@ -1,94 +1,173 @@
-_Disclaimer: This page describes a feature, that is designed for the use with SAP BTP Application Logging. If you use this library outside this environment, it will most likely not be needed._
+Custom fields are user-defined key-value pairs that you can add to your structured logs. They allow you to enrich your logs with business-specific data, such as an order_id, customer_id, or any other metric that helps you trace, debug, or analyze your application's behavior.
 
-## Introduction to Custom Fields
+This article first covers how to add custom fields directly from your application code, then discusses advanced methods for programmatic field injection, and finally explains the different JSON output formats and their configuration.
 
-Within the SAP Business Techonolgy Platform log messages are indexed into Elasticsearch. They can be searched by any terms (words) appearing in any field of the emitted JSON object. But only certain predefined fields are included as indexed field, which allows filtering and limiting searches on those fields. These predefined fields are known as **Context Fields** in the library and exposed via `LogContext. getContextFieldsKeys()` ([c.f. LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java#L69)). More detailed information is available as [asciidoc](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/app-logs/docs/fields.asciidoc).
+## Adding Custom Fields from Application Code
 
-Users can add so called **Custom Fields**. These are key-value-pairs, that can be provided in two ways:
+There are several ways to add custom fields to your logs directly from your Java code. These methods work regardless of the final JSON format.
 
-* Declaration of MDC entries, e.g. `LogContext.add(key, value)` or `MDC.put(key, value)`
-* Parameters of log messages via [CustomField](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/customfields/CustomField.java), e.g. `LOG.info(message, CustomField.customField(key, value))`
+### Using the SLF4J Fluent Logging API (since v4.0.0)
 
-Any such field will be added to the JSON message as a top-level entity. Log message parameters take precedence over MDC fields. Hence, it is possible to overwrite MDC fields by this feature.
+With SLF4J 2.0+, the Fluent Logging API provides a modern, chainable way to add key-value pairs directly to a log statement. 
+This is the recommended approach for adding context to a single log event. 
+cf-java-logging-support version 4.0.0 and higher automatically recognizes these key-value pairs.
 
-Within SAP BTP Application Logging service only the Context Fields will be parsed and indexed in Elasticsearch. In order to extend this to **Custom Fields**, these fields have to be sent as a nested object within the JSON message. This is achieved by declaring all possible custom fields in the logging configuration (s.b.). Then the key-value-pairs will be indexed as _keyword_ fields in Elasticsearch. This allows users to use these fields in custom queries and visualisations to improve their Elasticsearch experience. The generated JSON structure for one custom field looks like this:
+```java
+// Requires SLF4J 2.0+
+LOG.atInfo()
+   .addKeyValue("order_id", "A-12345")
+   .addKeyValue("payment_method", "credit_card")
+   .log("Payment processed for order.");
+```
+
+### Using the Mapped Diagnostic Context (MDC)
+
+The MDC is ideal for adding context that should be present in all log messages within a specific scope, such as a single web request.
+
+```java
+import org.slf4j.MDC;
+
+// Add a field to the context
+MDC.put("order_id", "A-12345");
+MDC.put("tenant_id", "T01");
+
+LOG.info("Starting order processing..."); // This log will contain order_id and tenant_id
+LOG.warn("Inventory is low.");           // This log will also contain the same fields
+
+// It's a good practice to clear the MDC after the request is processed
+MDC.clear();
+```
+
+### Using the CustomField Log Parameter
+
+For applications on older SLF4J versions, you can pass a CustomField object as a log parameter.
+This is useful for adding values relevant only to a single log statement.
+
+```java
+import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField;
+
+// ...
+
+LOG.info("Payment received for order {}", customField("order_id", "A-12345"));
+```
+
+If a key is duplicated, the precedence is: Fluent API / CustomField parameter > MDC fields.
+
+## Advanced: Adding Custom Fields via Suppliers
+
+For more advanced use cases, such as programmatically adding complex or dynamically derived data to every log message, you can implement a `ContextFieldSupplier`.
+
+There are three interfaces available:
+
+- `com.sap.hcp.cf.logging.common.serialization.ContextFieldSupplier`: A common interface that works for both Logback and Log4j2.
+- `com.sap.hcp.cf.logback.converter.api.LogbackContextFieldSupplier`: A Logback-specific interface.
+- `com.sap.hcp.cf.log4j2.converter.api.Log4jContextFieldSupplier`: A Log4j2-specific interface.
+
+There are two ways to register your implementation:
+
+### A. Via Service Provider Interface (SPI) (since v4.0.0)
+
+This is the easiest way to register a supplier.
+
+1. Create a class that implements one of the interfaces above.
+2. Create a file named after the fully qualified interface name in the META-INF/services/ directory of your project.
+3. Add the fully qualified name of your implementation class to this file.
+The library will automatically discover and load your supplier at runtime.
+
+### B. Via XML Configuration
+
+You can also register your supplier explicitly in your logback.xml or log4j2.xml file.
+
+**Logback (logback.xml)**
+
+```xml
+<appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder">
+        <!-- Register a common supplier -->
+        <contextFieldSupplier>com.example.MyCommonSupplier</contextFieldSupplier>
+        <!-- Register a Logback-specific supplier -->
+        <logbackContextFieldSupplier>com.example.MyLogbackSupplier</logbackContextFieldSupplier>
+    </encoder>
+</appender>
+```
+
+**Log4j2 (log4j2.xml)**
+
+```xml
+<JsonPatternLayout>
+    <!-- Register a common supplier -->
+    <contextFieldSupplier class="com.example.MyCommonSupplier" />
+    <!-- Register a Log4j2-specific supplier -->
+    <log4jContextFieldSupplier class="com.example.MyLog4j2Supplier" />
+</JsonPatternLayout>
+```
+
+## Understanding Custom Field Formats & Configuration
+
+The library supports two JSON formats for custom fields, automatically selecting the correct one based on your environment.
+
+### Simple (Top-Level) Format
+
+This is the default behavior required by the modern SAP Cloud Logging service. 
+Custom fields are added as top-level key-value pairs, which is intuitive and easy to query.
+
+**Example Log:**
 
 ```json
 {
+  "written_at": "2023-10-27T12:00:00.000Z",
+  "level": "INFO",
+  "msg": "Order processed successfully",
+  "order_id": "A-12345" 
+}
+```
+
+No special configuration is needed to enable this format.
+
+### Legacy Nested (#cf) Format — For SAP Application Logging
+
+This format is required by the older SAP BTP Application Logging service. Custom fields are bundled into a special nested JSON object named `#cf`.
+
+**Example Log:**
+
+```json
+{
+    "msg": "Order processed successfully",
     "#cf": {
         "string": [
-            {"k": "key", "v": "value", "i": 0}
+            {"k": "order_id", "v": "A-12345", "i": 0}
         ]
     }
 }
 ```
 
-The whole entry will only be generated if there is at least one custom field in the log message. The index i refers to the position of the Custom Field during declaration in the logging configuration. This ensures, that the index is stable regardless of the number of actual emitted Custom Fields, as long as the configuration remains unchanged. It is possible to emit a custom field both at top level and inside this nested structure. These fields are called Retained Fields. You can declare a Context Field as a Custom Field, but it will always be a Retained Field and hence appear in both places.
+This format is activated automatically if the library detects a binding to the application-logs service.
+You can also force it by setting the environment variable `LOG_GENERATE_APPLICATION_LOGGING_CUSTOM_FIELDS` to `true`.
 
-## Declaration of Custom Fields
+## Configuration for the Legacy Nested (#cf) Format
 
-To emit log message parameters or MDC fields as _Custom Fields_ the library supports configuration for both logging backends Log4j and Logback. In the standard configuration, such fields will be moved from top-level to the `#cf` nested object within the JSON object. To reduce the message size, such fields will no longer be available at top-level. But there is an additional configuration, to retain the top-level copy. Note, that _Context Fields_ will never be removed from top-level, but only a copy will be created in the `#cf` object.
+This configuration is only required if you are targeting the SAP BTP Application Logging service and need to generate the nested #cf format.
 
-### Log4j Example
+You must declare the keys of your custom fields in the logging configuration.
 
-The following configuration shows two MDC fields `custom-field` and `retained-field`, that are declared as custom fields with the latter one declared to retain a top-level copy.
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<Configuration status="warn" strict="true"
-	packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
-	<Appenders>
-		<Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
-			<JsonPatternLayout charset="utf-8">
-				<customField mdcKeyName="custom-field" />
-				<customField mdcKeyName="retained-field" retainOriginal="true" />
-			</JsonPatternLayout>
-		</Console>
-	</Appenders>
-	<Loggers>
-		<Root level="${LOG_ROOT_LEVEL:-WARN}">
-			<AppenderRef ref="STDOUT-JSON" />
-		</Root>
-		<Logger name="com.sap.hcp.cf" level="INFO" />
-	</Loggers>
-</Configuration>      
-```
-
-### Logback Example
-
-The following configuration shows two MDC fields `custom-field` and `retained-field`, that are declared as custom fields with the latter one declared to retain a top-level copy.
+**Logback Example (logback.xml)**
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<configuration debug="false" scan="false">
-    <appender name="STDOUT-JSON" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder">
-        	<customFieldMdcKeyName>custom-field</customFieldMdcKeyName>
-        	<customFieldMdcKeyName>retained-field</customFieldMdcKeyName>
-        	<retainFieldMdcKeyName>retained-field</retainFieldMdcKeyName>
-        </encoder>
-    </appender>
-    <root level="${LOG_ROOT_LEVEL:-WARN}">
-        <appender-ref ref="STDOUT-JSON" />
-    </root>
-    <logger name="com.sap.hcp.cf" level="INFO" />
-</configuration>
+<encoder class="com.sap.hcp.cf.logback.encoder.JsonEncoder">
+    <!-- Fields to be moved into the #cf object -->
+    <customFields>order_id,customer_id,payment_method</customFields>
+    <!-- Fields to be copied to #cf but also kept at the top level -->
+    <retainedFields>tenant_id</retainedFields>
+</encoder>
 ```
 
-## Custom Fields API of the Library
+**Log4j2 Example (log4j2.xml)**
 
-### MDC Fields
-
-[SLF4j](https://www.slf4j.org) defines the _Mapped Diagnostic Context_ (MDC) as a map of key-value-pairs to allow tagging common sets of log messages by custom entries. All MDC entries will be attached to the generated JSON object as top-level entries by the logging library. However, they will not be indexed by the SAP Cloud Platform Logging Service, unless they are _Context Fields_. 
-
-### Typed Parameter of Log Message
-
-[SLF4j](https://www.slf4j.org) allows arbitrary parameters to a log message, usually used for formatting the log message. The library offers a special parameter type [CustomField](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/customfields/CustomField.java), that will be emitted as _Custom Field_ in the generated log message. An example of this feature looks as follows:
-
-```java
-import static com.sap.hcp.cf.logging.common.customfields.CustomField.customField;
-
-// omitted for brevity 
-
-LOGGER.info("Logging with custom field {}", customField("customKey", "customValue"));
+```xml
+<JsonPatternLayout>
+    <!-- This field will be moved into the #cf object -->
+    <customField mdcKeyName="order_id" />
+    <!-- This field will be in #cf AND at the top level -->
+    <customField mdcKeyName="tenant_id" retainOriginal="true" />
+</JsonPatternLayout>
 ```
