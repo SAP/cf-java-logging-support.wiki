@@ -5,7 +5,7 @@ Please refer to the following sections for more detailed information
   + incl. general intro and overview of the log formats
 * [Writing Application Logs](./Writing-Application-Logs)
   + incl. setup and usage of application logs
-* [Request Instrumentation](./Request-Instrumentation)
+* [Servlet Instrumentation](./Instrumenting-Servlets)
   + incl. setup and usage of request metrics
 * [Dynamic Log Levels](./Dynamic-Log-Levels)
   + incl. setup and usage of dynamic log levels
