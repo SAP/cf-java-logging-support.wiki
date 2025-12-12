@@ -17,14 +17,24 @@ cf-java-loggging-support will generate two kind of log messages. While the full 
 
 You can run the [sample application](../../spring-boot-sample) locally and create a simple log message with the following curl command:
 
-```
+```bash
 curl -X POST -u user:secret 'localhost:8080/log/test/info?m=Hello+cf-java-logging-support!'
 ```
 
-The response will be `Generated info log with message: "Hello cf-java-logging-support!" with the following associated _application log:_
+The response will be `Generated info log with message: "Hello cf-java-logging-support!" with the following associated _application log_.
+Note, that the library will emit JSON in a single line but for better readability the examples are formatted in this documentation.
 
-```
-{"msg":"Hello cf-java-logging-support!","level":"INFO","written_ts":"1648619448171070000","logger":"test","thread":"http-nio-8080-exec-1","type":"log","message_count":19,"correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d","written_at":"2022-03-30T05:50:48.171070Z"}
+```json
+{
+  "msg":"Hello cf-java-logging-support!",
+  "level":"INFO",
+  "written_ts":"1648619448171070000",
+  "logger":"test",
+  "thread":"http-nio-8080-exec-1",
+  "type":"log",
+  "correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d",
+  "written_at":"2022-03-30T05:50:48.171070Z"
+}
 ```
 
 This line actually stems from the following [log statement in the code](https://github.com/SAP/cf-java-logging-support/blob/eae0dc4e32d5b173bfc8aaca8c35defaf83321bb/sample-spring-boot/src/main/java/com/sap/hcp/cf/logging/sample/springboot/controller/LogController.java#L45)
@@ -39,18 +49,46 @@ The field `categories` may contain additional category keys that can be later us
 
 The remaining fields provide _context information_ that is either derived from information provided by the Cloud Foundry runtime environment or via [request instrumentation](./Request-Instrumentation) and is kept in [mapped diagnostic contexts](http://www.slf4j.org/manual.html). 
 
-### Request Metrics
-In the console output of the sample application, you will also find a log line like this:
+### Request Logs
 
-```
-{"categories":["request"],"request":"/log/test/info?m=Hello+cf-java-logging-support!","request_size_b":-1,"logger":"com.sap.hcp.cf.logging.servlet.filter.RequestLogger","type":"request","layer":"[SERVLET]","protocol":"HTTP/1.1","remote_ip":"redacted","response_content_type":"text/plain;charset=ISO-8859-1","request_received_at":"2022-03-30T05:50:47.986380Z","written_at":"2022-03-30T05:50:48.196559Z","response_time_ms":208.262,"direction":"IN","response_sent_at":"2022-03-30T05:50:48.194642Z","response_status":200,"method":"POST","level":"INFO","response_size_b":66,"written_ts":"1648619448196559000","remote_port":"redacted","thread":"http-nio-8080-exec-1","message_count":20,"remote_host":"redacted","correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d"}
+For the same curl command, the library's servlet instrumentation also generates a **request log**.
+This log captures details about the HTTP request and response in a single JSON line.
+
+```json
+{
+  "categories":[ "request" ],
+  "request":"/log/test/info?m=Hello+cf-java-logging-support!",
+  "request_size_b":-1,
+  "logger":"com.sap.hcp.cf.logging.servlet.filter.RequestLogger",
+  "type":"request",
+  "layer":"[SERVLET]",
+  "protocol":"HTTP/1.1",
+  "remote_ip":"redacted",
+  "response_content_type":"text/plain;charset=ISO-8859-1",
+  "request_received_at":"2022-03-30T05:50:47.986380Z",
+  "written_at":"2022-03-30T05:50:48.196559Z",
+  "response_time_ms":208.262,
+  "direction":"IN",
+  "response_sent_at":"2022-03-30T05:50:48.194642Z",
+  "response_status":200,
+  "method":"POST",
+  "level":"INFO",
+  "response_size_b":66,
+  "written_ts":"1648619448196559000",
+  "remote_port":"redacted",
+  "thread":"http-nio-8080-exec-1",
+  "remote_host":"redacted",
+  "correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d"
+}
 ```
 
 As you can see, it shares all the context fields with application log messages. The log pattern fields though have been replaced by a set of _request metric_ fields, like, e.g., `response_status`, `response_time_ms`, and `response_size_b`.
 
 #### Logging Sensitive User Data:
 
-With version 2.1.3, the fields remote_ip, remote_host, remote_port and x_forwarded_for as well as the fields referer and remote_user are no longer logged by default in the request logs created by this library. Logging of these fields can be activated by adding the environment variables:
+For security and data privacy reasons, certain request headers and connection details are not logged by default. These include fields like remote_ip, remote_host, remote_user, and referer.
+
+You can enable logging for these fields by setting the following environment variables:
 
 | Environment Variable | Optional Fields |
 | --- | --- |
@@ -58,13 +96,11 @@ With version 2.1.3, the fields remote_ip, remote_host, remote_port and x_forward
 | ```LOG_REMOTE_USER: true``` | activates the field remote_user |
 | ```LOG_REFERER: true``` | activates the field referer |
  
-An example for this can be found in the manifest.yml of the sample app: https://github.com/SAP/cf-java-logging-support/blob/master/sample/manifest.yml
- 
-**Caution**: in Version 2.1.2 logging of the remote_ip field could be activated via the environment variable ```LOG_REMOTE_IP: true```. This variable has been renamed to ```LOG_SENSITIVE_CONNECTION_DATA: true``` since it switches logging of more fields than just the remote_ip field.
+An example for this can be found in the [manifest.yml](https://github.com/SAP/cf-java-logging-support/blob/master/sample/manifest.yml) of the sample app:.
 
 ### Correlation IDs
 You may also notice that both log messages contain a field `correlation_id` which allows you to correlate an incoming request to application log messages that have been emitted during the cause of processing that request.
 
-Note that an application log will only report a meaningful correlation ID if that has been injected into the context information via proper instrumentation.
+When an incoming request is processed, the library's instrumentation (e.g., the servlet filter) injects a unique correlation ID into the logging context (MDC). All application logs generated during the processing of that request will automatically include this ID, making it simple to filter and correlate all related activities in your log analysis tool.
 
-The available instrumentation libraries will be covered in the section [Request Instrumentation](./Request-Instrumentation).
+The necessary configuration will be covered in the section [Request Instrumentation](./Request-Instrumentation).
