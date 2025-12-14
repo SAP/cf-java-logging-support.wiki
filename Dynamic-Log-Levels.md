@@ -1,153 +1,96 @@
 # Dynamic Log Levels
 
 
-Dynamic Log Levels enable application developers to change the log level during the runtime of the application without restart.
-In very general terms this means the enforcement of some policy containing:
+Dynamic Log Levels enable you to change the log level for specific incoming HTTP requests during runtime, without restarting your application. 
+This is a powerful feature for debugging live systems, allowing you to get detailed DEBUG or TRACE logs for a single problematic request or user, without being overwhelmed by a flood of logs from all other traffic.
 
-* the condition of the change (e.g. a time, user or tenant id)
-* the property of the change (e.g. new log level and package)
+In version 4.0.0, this feature has been refactored around a new, extensible architecture.
+The servlet instrumentation (`cf-java-logging-support-servlet`) now defines a `DynamicLogLevelProvider` interface.
+The library uses Java's Service Provider Interface (SPI) to discover and load implementations of this interface at runtime.
+This allows you to define your own application-specific logic for when and how to change the log level.
 
-Modelling the condition can be very application specific.
-You might want to change the log level for a very specific user or tenant of the application, a single request or for a certain period of time.
-Depending on the reasons checking for the condition needs tight integration with the application data models.
-Therefore the dynamic log level support by this library focusses on the enforcement of the change.
+## Using JWTs for Dynamic Log Levels
 
-## Introduction to Dynamic Log Levels by HTTP Headers
+The most common way to use this feature is by providing a dynamic log level via a JWT in an HTTP header.
+This approach, which was the default in previous versions, has been extracted into a separate, optional module: `cf-java-logging-support-servlet-dynlog-jwt`.
 
-cf-java-logging-support supports setting a specific log level for each HTTP request by inspecting a JWT inside a request header. 
-This feature allows to understand misbehavior of a live-system in detail for a specific request, without flooding the system with an enormous number of DEBUG level log messages emitted during the processing of all other requests. 
-This approach has the advantage that no unnecessary log messages need to be processed and stored. 
-To avoid abuse of this feature, the dynamic log level has to be provided within an RSA-signed JWT token that also contains an expiry date.
+By adding this dependency, you restore the familiar JWT-based functionality and compatibility with the configuration options (environment variables and logback/log4j2 config files) from older versions.
 
-Using HTTP headers sets the minimal scope for dynamically changed log levels to the handling of that particular request.
-This is a very fine-grained slice of the application.
-The used JWT communicates the log policy decision to cf-java-logging-support for enforcement.
-Application developers need to provide components to there solution, that can generate the required tokens or enhance tokens already in use by additional claims for dynamic log levels.
-It is possible to extend existing OAuth tokens to contain the required claims (c.f. [Usage](#usage)).
-Tokens can also be inserted by service proxies (e.g. [CF Route Services](https://docs.cloudfoundry.org/services/route-services.html)), API gateways or service meshes.
+This approach has several benefits:
 
-One mayor benefit of the approach is, that the JWTs can be forwarded to outgoing requests.
-When upstream services also use cf-java-logging-support, this allows a very convenient dynamic log level instrumentation across multiple services. Note, that you need to use the same RSA key for verification in all services.
+- **Fine-grained Control**: The log level is scoped to a single request.
+- **Security**: The JWT is signed with an RSA key and includes an expiration date to prevent misuse.
+- **Traceability Across Services**: The JWT can be forwarded in outgoing requests. If upstream services also use this library, you can enable detailed logging across a distributed transaction.
 
-Internally, the dynamic log level support has two components:
+### App Configuration
 
-* a servlet filter to extract and verify the JWT claims
-* log backend specific filters to apply the dynamic configurations
+To enable dynamic log levels via JWTs, you need to configure three parts: the dependency, the request instrumentation, and the logging backend.
 
-The extracted configuration is communicated via the MDC between the two components. 
-This allows the following extensions:
+#### 1. Add the Dependency
 
-* custom implementations of the JWT filtering
-* custom acquisition on log configuration writing to MDC
+First, add the `cf-java-logging-support-servlet-dynlog-jwt` module to your project's dependencies.
 
-See [Extending Dynamic Log Levels](#extending-dynamic-log-levels) for details.
+**Maven:**
 
-## App-Configuration
+```xml
+<dependency>
+    <groupId>com.sap.hcp.cf.logging</groupId>
+    <artifactId>cf-java-logging-support-servlet-dynlog-jwt</artifactId>
+    <version>4.x.x</version>
+</dependency>
+```
 
-Dynamic Log Levels easy to use and requires only little extra configuration of the application. 
-It is available with version 2.1.1 of the cf-java-logging-support or higher. 
-There are two parts, that need configuration:
+#### 2. Configure Request Instrumentation
 
-* the request instrumentation to access the JWT headers
-* the logging backend specific filter to apply the log level
+The `RequestLoggingFilter` (or the more specific `DynamicLogLevelFilter`) processes the incoming request headers.
+When the `-dynlog-jwt` module is on the classpath, it automatically enables the JWT processing logic.
+You need to configure one of these filters as described in [Instrumenting Servlets](../Instrumenting-Servlets).
 
-In version 3.2.0 new backend filters were introduced to limit packages or classes, that should log at a different level.
+The JWT processing is controlled by two environment variables:
 
-### Request Instrumentation Configuration
+- `DYN_LOG_HEADER`: Specifies the HTTP header name for the JWT. If not set, it defaults to `SAP-LOG-LEVEL`.
+- `DYN_LOG_LEVEL_KEY`: The public RSA key (in PEM format) used to verify the JWT's signature. This is mandatory for the feature to work unless you provide your own `JwtAlgorithProvider` via SPI.
 
-Dynamic Log Levels are controlled by an HTTP header containing a JWT.
-These headers are processed by the [DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java), which is included the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java).
-You need to configure one of those filtes as described in [Instrumenting Servlets](./Instrumenting-Servlets#dynamic-log-levels).
-The instrumentation is further controlled by two environment variables:
+#### 3. Configure the Log Event Filter
 
-- `DYN_LOG_HEADER`: a specific header name for the log level token can be defined here. If not specified, the default value (SAP-LOG-LEVEL) is used.
+The log level information extracted from the JWT is passed to the logging backend via the MDC (Mapped Diagnostic Context).
+You must configure a filter in your logging configuration to apply this information.
 
-- `DYN_LOG_LEVEL_KEY`: a public key which can be used to verify the JWT tokens that contain the dynamic log level.
+**Logback Specific Configuration**
 
-There are several possibilities to extend those configuration options and provide custom features on top of the default request implementation. See section [Extending Dynamic Log Levels](#extending-dynamic-log-levels) for details.
-
-### Log Event Filter Configuration
-
-The actual processing of dynamic log levels is done by filters provided for the two supported logging backendds log4j2 and logback.
-There configuration is specific to those libraries.
-
-#### Logback Specific Configuration
-
-Filtering log events for dynamic log levels is implemented with Turbofilters.
-In version 3.2.0 a new filter was added, that allows specification of the classes and packages to filter on.
-The old filter was kept for compatibility.
-
-##### Filtering with Package Support
-
-Filtering with package support will only emit log messages with a log level allowed by the JWT token,
-if the originating class is in one of the packages specified in the JWT token.
-All other messages will be subjected to the statically declared rules of the configuration file.
-In the logback.xml file, add the following turbo filter:
+In your `logback.xml` file, add the following turboFilter.
+This filter supports restricting the dynamic log level to specific packages defined in the JWT.
 
 ```xml
 <turboFilter class="com.sap.hcp.cf.logback.filter.DynamicLevelPrefixLoggerTurboFilter" />
 ```
 
-##### Filtering without Package Support (Legacy approach)
+See the [logback.xml](https://github.com/SAP/cf-java-logging-support/blob/main/sample-spring-boot/src/main/resources/logback.xml) of the sample app for a full example.
 
-This is the old filter, that was introduced in version 2.1.1.
-It will filter all messages for the log level allowed by the JWT token.
-However, it will reject all messages not allowed by the token.
-In the logback.xml file, add the following turbo filter:
+> Note: The legacy `com.sap.hcp.cf.logback.filter.CustomLoggingTurboFilter` is still available for backward compatibility but is less flexible and not recommended for new projects.
 
-```xml
-<turboFilter class="com.sap.hcp.cf.logback.filter.CustomLoggingTurboFilter" />
-```
+**Log4j2 Specific Configuration**
 
-#### Log4j2 Specific Configuration
-
-Filtering log events for dynamic log levels is implemented with Filters.
-In version 3.2.0 a new filter was added, that allows specification of the classes and packages to filter on.
-The old filter was kept for compatibility.
-
-##### Filtering with Package Support
-
-Filtering with package support will only emit log messages with a log level allowed by the JWT token,
-if the originating class is in one of the packages specified in the JWT token.
-All other messages will be subjected to the statically declared rules of the configuration file.
-In the log4j2 file, add the following filter:
+In your `log4j2.xml` file, add the following filter to the `<Filters>` section of your configuration.
+This filter also supports package-based filtering.
 
 ```xml
 <DynamicLevelPrefixLoggerFilter />
 ```
 
-##### Filtering without Package Support (Legacy approach)
+> Note: The legacy `DynamicThresholdFilter` approach is still functional but less powerful. The new filter is recommended.
 
-This is the old filter, that was introduced in version 2.1.1.
-It will filter all messages for the log level allowed by the JWT token.
-However, it will reject all messages not allowed by the token.
-In the log4j2.xml file, add the following filter:
-
-```xml
-<DynamicThresholdFilter key="dynamic_log_level"
-    defaultThreshold="ERROR" onMatch="ACCEPT" onMismatch="DENY">
-    <KeyValuePair key="TRACE" value="TRACE" />
-    <KeyValuePair key="DEBUG" value="DEBUG" />
-    <KeyValuePair key="INFO" value="INFO" />
-    <KeyValuePair key="WARN" value="WARN" />
-    <KeyValuePair key="ERROR" value="ERROR" />
-</DynamicThresholdFilter>
-```
+See the [log4j2.xml](https://github.com/SAP/cf-java-logging-support/blob/main/sample-spring-boot/src/main/resources/log4j2.xml) of the sample app for a full example.
 
 ## Usage
 
-To set log levels dynamically an HTTP header with an appropiate JWT content is required.
-This section explains how that JWT should be constructed.
+To trigger a dynamic log level, a client must send an HTTP request with a valid, signed JWT in the configured header.
 
-### What should a valid token look like
+### JWT Structure
 
-A valid JWT token should be signed with RSA256. Its payload should contain the
-email of the issuer, the desired log-level, a timestamp for the time at which
-the token has been generated and a timestamp that represents the expiry date.
-If you are using the new filters introduced in version 3.2.0, you must add a 
-list of comma-separated packages, the filtering applies to.
+A valid JWT must be signed with the RS256 algorithm and contain a specific payload structure.
 
-#### Header
+**Header:**
 
 ```json
 {
@@ -156,111 +99,207 @@ list of comma-separated packages, the filtering applies to.
 }
 ```
 
-#### Payload
+**Payload:**
 
 ```json
 {
-  "issuer": "<valid e-mail address>",
   "level": "TRACE",
-  "packages": "com.sap.hcp.cf.logging.servlet.filter,com.sap.hcp.cf.logging.common",
-  "iat": 1506016127,
-  "exp": 1506188927
+  "packages": "com.mypackage.service,com.mypackage.utils",
+  "iat": 1672531200,
+  "exp": 1672534800
 }
 ```
 
-The Java class [TokenCreator](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java) can be used to create valid tokens.
-It can be run as a Java application after you adapted some constants to your requirements.
+- `level`: The desired log level (`ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`).
+- `packages`: (Optional) A comma-separated list of package name prefixes. If provided, the dynamic log level will only apply to log events originating from these packages.
+- `iat`: "Issued At" timestamp (Unix epoch seconds).
+- `exp`: "Expiration" timestamp (Unix epoch seconds). The token will be rejected after this time.
+
+### Generating Tokens with the Sample App
+
+The old `TokenCreator` utility class has been removed.
+The new [Spring Boot sample application](https://github.com/SAP/cf-java-logging-support/tree/master/spring-boot-sample) provides a convenient REST endpoint to generate tokens for testing.
+
+Once the sample app is running, you can generate a token by making a GET request to `/token/{logLevel}`.
+
+**Example**: Generate a `DEBUG` token valid for one hour for the `com.sap.hcp.cf` package.
+
+```bash
+# Request a token from the sample app
+$ curl -u user:secret "http://localhost:8080/token/DEBUG?p=com.sap.hcp.cf&exp=$(($(date +%s) + 3600))"
+
+# The app will return a JWT, for example:
+# eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE2Nz...
+```
+
+To use this token with your own application you can get the public key from endpoint `/publickey`.
+
+```bash
+$ DYN_LOG_LEVEL_KEY=$(curl -u user:secret "http://localhost:8080/publickey")
+```
+
+When your application is configured with this public key you can use the token generate above with your application.
 
 ## Extending Dynamic Log Levels
 
-> Note: This section describes the API before version 4.0.0. with that version, the classes have been refactored and the API has changed.
+With version 4.0.0, the extension mechanism has been completely redesigned to use a Service Provider Interface (SPI).
+This provides a cleaner, more decoupled way to customize behavior.
+The old extension points from versions prior to 4.0.0 (`DynamicLogLevelProcessor`, `DynamicLogLevelConfiguration`) have been removed.
 
-The overall flow of a dynamic log level change is a follows:
+### Providing a Custom Log Level Source (`DynamicLogLevelProvider`)
 
-1. A JWT header of an incoming request is extracted by the [DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java).
-2. The JWT is handed over to the [DynamicLogLevelProcessor](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelProcessor.java) for validation and parsing. Desired log level and packages are extracted.
-3. The log level and packages are written into the two MDC fields `dynamic_log_level` and `dynamic_log_level_prefixes`.
-4. When a log event is generated, the logging backend filters check for the MDC fields and apply the contained information as described in section [Log Event Filter Configuration.](#log-event-filter-configuration)
+The central extension point is the `com.sap.hcp.cf.logging.servlet.dynlog.api.DynamicLogLevelProvider` interface, located in the cf-java-logging-support-servlet module.
+This is the most flexible way to integrate dynamic logging, allowing you to fetch the log level from any source, such as a different header, a database, or a feature flag service.
 
-The first two steps can be customized by extending the classes of this library.
-Using the MDC fields defined in [DynamicLogLevelHelper](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/helper/DynamicLogLevelHelper.java) allows addition of completely custom implementations of either steps 1+2 or filtering in step 4.
+The interface is a `java.util.function.Function<HttpServletRequest, DynamicLogLevelConfiguration>`, meaning its purpose is to inspect the incoming `HttpServletRequest` and return a `DynamicLogLevelConfiguration`.
+This configuration is a simple record containing the level and packages to be applied.
 
-### Extending JWT Processing
+To create your own provider:
 
-Extraction and Processing of the dynamic log level JWT is controlled by two classes/interfaces:
+1. **Create an implementation:** Implement the `DynamicLogLevelProvider` interface.
+Your apply method should contain the custom logic.
+If no dynamic log level should be applied, return `DynamicLogLevelConfiguration.EMPTY`.
 
-* [DynamicLogLevelConfiguration](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelConfiguration.java) (implemented by [DynLogEnvironment](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynLogEnvironment.java)) provides the HTTP header name (default: `SAP-LOG-LEVEL`) and the public RSA key to validate the JWT
-* [DynamicLogLevelProcessor](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelProcessor.java) validates and decodes the JWT setting the MDC fields with the retreived data.
+```java
+package com.mycompany.logging;
 
-If you want to customize the JWT processing, e.g. by additional validations, subclass the [DynamicLogLevelProcessor](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelProcessor.java) and override `processJWT(DecodedJWT jwt)` according to your requirements.
+import com.sap.hcp.cf.logging.servlet.dynlog.DynamicLogLevelConfiguration;
+import com.sap.hcp.cf.logging.servlet.dynlog.DynamicLogLevelProvider;
+import jakarta.servlet.http.HttpServletRequest;
 
-If you want to provide the RSA key in a different way then by environment variable or change the name of the HTTP to be used, you need to provide your own implementation of [DynamicLogLevelConfiguration](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelConfiguration.java).
+public class MyCustomHeaderProvider implements DynamicLogLevelProvider {
+    @Override
+    public DynamicLogLevelConfiguration apply(HttpServletRequest request) {
+        // Your custom logic, e.g., read a special header
+        String level = request.getHeader("X-Debug-Level");
+        String packages = request.getHeader("X-Debug-Packages");
 
-Once you have done your own implementation of [DynamicLogLevelProcessor](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelProcessor.java) or [DynamicLogLevelConfiguration](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/DynamicLogLevelConfiguration.java), you need to inject them into the [DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java). 
-There are two ways of doing that:
-
-1. Use one of the constructors to supply a `ConcurrentInitializer` of your processor or configuration.There are two constructors one for only the configuration and one for both processor and configuration.
-2. Subclass the filter and override `getConfiguration()` or `getProcessor()` depending on your needs.
-
-It is depending on your servlet configuration which of these two apporaches is viable.
-With static configuration, e.g. `web.xml` only the second approach is possible.
-If you use a custom processor or filter you need to manually configure all servlet filters and cannot use the default [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java). 
-See the default implementations on how to do that.
-
-## Example Using the Sample App
-
-Our [sample app](https://github.com/SAP/cf-java-logging-support/tree/master/sample) can provide an example for the Dynamic Log Levels with the JWT token. The logging configuration of this app is already complete, but the manifest is missing the `DYN_LOG_LEVEL_KEY` entry. For testing purposes just execute the [TokenCreator](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/dynlog/TokenCreator.java). You can customise its output by changing the variables as documented. If you leave everything as is you will get an output like this:
-
-```
-You successfully created a dynamic log level token with log level TRACE!
-
-Your private key is:
-MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCAtT0LL5QNZOy3dV0vB4KRqUec7o8UqOMgKa3O6gCz85qtKV98icN6gG0vgzIYvYwJI/MpHSbRke93YcaYiaYETl0XngxB/05BwW9NsGkdtnpKWJPC4gH8PULCMEJoAjsuueSo6xY7LBL/eZEZ0tI7Djf5hrE/IzXbn1DgXfIvHHeG4nfZN+DwBEjJGuGi9I2ojDYuKD7FieWUnBbODgbjTiWEbmfASGU0uvks9ZEp/QqFTlbL9ZP0GeYcoI4BUa/4dwBJLDo963OYOuCTuMQonTv5Tfty6lv/kjqW1JTUI/Ai3FmngrjeFlkH2BTueb0Kfp+ijXGZBaYCU2J533X/AgMBAAECggEAZOk0VivUgXfqnKA5EiFqPrghPKpRphoQEWx8KGmRaYWKdU+l3OfKSqacdI8BXSJnw9ba1BZWFCO+Q7R2V6w8bM3f8R9qbugzvBxkHt48XB5w3Q97smUut0x0pfneZtuw+R6oZ8QBpx0UPBddK4j+aWzpeAshtuXtWScc6vzdYA9oZhvt70Lu8cBDRx9OHoY8QQLM2lLxiMI4QCCs59ICRvrGRClNfFQZEeM/2G7ZaJfSrQmrDYl57XRQdji6UgzzdfzQiev2poZAPyzxuA8XzX7R/13q9vITYqISMpjyRtNQbRubtW+kvgdXMWSDJQ4+Y7fXPVAwBlDTCC1PJ5w40QKBgQDdZzg/Jgpeaz5DCv7Kaf4X1k6UctLz97IFR5+3cuipk2rxnsj99mnD31AH45JufgwsalN3FqZPs6qC/pJlAHvEVpiqUZ3nqNW745C0HxtzAh9gmnsS0r+wri6/TnXW978zm9fN+MAPkF6aaxDG0G6XDKFqy5LOO/YYlxEcaoqGBwKBgQCU0e+kpKU3SLywzeU4esA10uIYOP67d8bxEGcZ0S30DGDoPibm9UBtvPdOonXdQe27gn5HW1QfNuSbzp5IRxAx0Rad9L5VR8Bxi1s/DI6woZLW5oOpCJuxjpzMLNuSM/4RMA2shmmwPtNYRkd4KMStlQwtwRrn9z7To1OnpsdSSQKBgB3R+D5xJjZfZWxsP7MNoZ6eS8ksygL4Gq8hXX686F9mrqHKjDHAjbBHFKVrXl6pdYRJ8eH5V/8mKNIp7ZfS/9iK/Vb7VTRNhjQfS28nPXA5GfbN98OqRQ1L+JnlvHNuvP77f46LcXrnLAbKYuEUU8Def6M9thE2/EeFmVVleDDjAoGAKNZzLHsB22naXaoifJ0yoZJ8+KirPkZgEUavBCaitZWwAgsMIdSrGXIBa1KphU3SLuJgRLSLIQWvNhI83RijGQiHbFD86eoGpSHYqDSJ825jHRWki34RO2gnHuAwYK5jydOl7PH1jqeu10px0kddsUR1UxjqiT0PwIPRMPBTQgECgYEAibPoDNWCsDIqkH18LTJwyB1KpeO7ZD3HNEoeZFBdIFPUboxqka/qlmueXAGguQEvBOYmSZc4EzZSmlH7XUvMVlnOWHl3Y1USbEWO3gjGPkFDsdSL1dy2+0qgVi1FZPWGzb0sJImi1Dhofyhfaf9F8Kp44Ap9v4zZrlaFhltdqnU=
-Your public key is:
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgLU9Cy+UDWTst3VdLweCkalHnO6PFKjjICmtzuoAs/OarSlffInDeoBtL4MyGL2MCSPzKR0m0ZHvd2HGmImmBE5dF54MQf9OQcFvTbBpHbZ6SliTwuIB/D1CwjBCaAI7LrnkqOsWOywS/3mRGdLSOw43+YaxPyM1259Q4F3yLxx3huJ32Tfg8ARIyRrhovSNqIw2Lig+xYnllJwWzg4G404lhG5nwEhlNLr5LPWRKf0KhU5Wy/WT9BnmHKCOAVGv+HcASSw6PetzmDrgk7jEKJ07+U37cupb/5I6ltSU1CPwItxZp4K43hZZB9gU7nm9Cn6foo1xmQWmAlNied91/wIDAQAB
-Your JWT token with log level TRACE is:
-eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJsZXZlbCI6IlRSQUNFIiwiaXNzIjoiZmlyc3RuYW1lLmxhc3RuYW1lQHNhcC5jb20iLCJleHAiOjE1OTMyNTY2OTcsImlhdCI6MTU5MzA4Mzg5N30.Yw-UwhhR1uMMmi6j4ReaFohTiKiSV_H_TPFUFMnwDbV9AUyyrGNKnsnY5YF8Rem3Wh8HHQYFI5gf11yn1A0uve3wRsxyq0TWLJ7ptbPDpG6LWSGrUFfF3YiKXt91mkL9GtUMYGUuj0Kji7W4zPBBOePYapurKr00IGg8La6cT4R5HKxhNSobjFzxGGRH_qlzdwFHM_Jsp3XIDBPMGYqtTVyt0nqqLExJAsU0S6Oew8tptNIJcSSFjF1NS8VhlYs198s_dj-7ntcM3jy3EzvqtQv8TNDo7sA7bFJ_he9lktmDdjPQ2gt2gyJAx-sUswcS5qvFY6JpXd74Xl-PbsT9sA
-
-Please copy and save token and keys for later usage. The JWT token can now be written
-to an HTTP header in order to change the corresponding request's log level to TRACE
-For token validation, the public key must be added to the environment of the application.
-In order to generate a new token with specific keys, the variables privateKey and publicKey
-can be instantiated with these keys
+        // Only return a configuration if a level is provided
+        if (level != null && !level.isBlank()) {
+            return new DynamicLogLevelConfiguration(level, packages);
+        }
+        
+        // Return null if no dynamic logging should be applied
+        return DynamicLogLevelConfiguration.EMPTY;
+    }
+}
 ```
 
-Take the **public** key and add it as `DYN_LOG_LEVEL_KEY` to the manifest.yml. The whole file should look like this:
+2. **Register it via SPI**: Create a file named `com.sap.hcp.cf.logging.servlet.dynlog.api.DynamicLogLevelProvider` in the `src/main/resources/META-INF/services/` directory of your project.
+The content of this file should be the fully qualified name of your implementation class:
 
-```
----
-applications:
-#
-# You may want/need to change these to avoid naming conflicts
-#
-- name: logging-sample-app
-  instances: 1
-  path: target/logging-sample-app-3.0.9.war
-  env:
-    RANDOM_SLEEP: true
-# Set LOG_*: true to activate logging of respective field
-    LOG_SENSITIVE_CONNECTION_DATA: false
-    LOG_REMOTE_USER: false
-    LOG_REFERER: false
-    DYN_LOG_LEVEL_KEY: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgLU9Cy+UDWTst3VdLweCkalHnO6PFKjjICmtzuoAs/OarSlffInDeoBtL4MyGL2MCSPzKR0m0ZHvd2HGmImmBE5dF54MQf9OQcFvTbBpHbZ6SliTwuIB/D1CwjBCaAI7LrnkqOsWOywS/3mRGdLSOw43+YaxPyM1259Q4F3yLxx3huJ32Tfg8ARIyRrhovSNqIw2Lig+xYnllJwWzg4G404lhG5nwEhlNLr5LPWRKf0KhU5Wy/WT9BnmHKCOAVGv+HcASSw6PetzmDrgk7jEKJ07+U37cupb/5I6ltSU1CPwItxZp4K43hZZB9gU7nm9Cn6foo1xmQWmAlNied91/wIDAQAB
+```java
+com.mycompany.logging.MyCustomHeaderProvider
 ```
 
-You can now call the app while specifying the JWT token as HTTP header:
+The `DynamicLogLevelFilter` will automatically discover and use your provider.
+If multiple providers are found, it will use the first one that returns a valid configuration (i.e., not `DynamicLogLevelConfiguration.EMPTY`) .
+The JWT provider from the `-dynlog-jwt` module has a lower priority, so your custom provider will be preferred.
 
-```
-curl -k https://logging-sample-app.<your-cf-domain> -H "SAP-LOG-LEVEL: eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJsZXZlbCI6IlRSQUNFIiwiaXNzIjoiZmlyc3RuYW1lLmxhc3RuYW1lQHNhcC5jb20iLCJleHAiOjE1OTMyNTY2OTcsImlhdCI6MTU5MzA4Mzg5N30.Yw-UwhhR1uMMmi6j4ReaFohTiKiSV_H_TPFUFMnwDbV9AUyyrGNKnsnY5YF8Rem3Wh8HHQYFI5gf11yn1A0uve3wRsxyq0TWLJ7ptbPDpG6LWSGrUFfF3YiKXt91mkL9GtUMYGUuj0Kji7W4zPBBOePYapurKr00IGg8La6cT4R5HKxhNSobjFzxGGRH_qlzdwFHM_Jsp3XIDBPMGYqtTVyt0nqqLExJAsU0S6Oew8tptNIJcSSFjF1NS8VhlYs198s_dj-7ntcM3jy3EzvqtQv8TNDo7sA7bFJ_he9lktmDdjPQ2gt2gyJAx-sUswcS5qvFY6JpXd74Xl-PbsT9sA"
+### Customizing the JWT Verification Key (`JwtAlgorithmProvider`)
+
+If you are using the `cf-java-logging-support-servlet-dynlog-jwt` module but need to load the public key from a source other than the `DYN_LOG_LEVEL_KEY` environment variable (e.g., a vault or a remote key service), you can implement the `JwtAlgorithmProvider` interface.
+
+This interface is also loaded via SPI and is defined in the `cf-java-logging-support-servlet-dynlog-jwt` module.
+
+1. **Create an implementation:** Your implementation must supply a `com.auth0.jwt.algorithms.Algorithm` instance, usually via a Supplier for lazy initialization.
+
+```java
+package com.mycompany.logging.jwt;
+
+import com.auth0.jwt.algorithms.Algorithm;
+import com.sap.hcp.cf.logging.servlet.dynlog.jwt.JwtAlgorithmProvider;
+import java.security.interfaces.RSAPublicKey;
+import java.util.function.Supplier;
+
+public class VaultJwtAlgorithmProvider implements JwtAlgorithmProvider {
+
+    private volatile Algorithm algorithm;
+
+    @Override
+    public Supplier<Algorithm> get() {
+        // The supplier enables lazy-loading of the key.
+        // We return a supplier that initializes the algorithm on first use.
+        return () -> {
+            if (algorithm == null) {
+                synchronized (this) {
+                    if (algorithm == null) {
+                        RSAPublicKey publicKey = // ... your logic to fetch key from a vault ...
+                        algorithm = Algorithm.RSA256(publicKey, null);
+                    }
+                }
+            }
+            return algorithm;
+        };
+    }
+}
 ```
 
-The app logs 5 messages in this configuration with the respective log levels:
-```
-This is a trace message with attached string TESTSTRING
-This is a debug message with attached string TESTSTRING
-This is a info message with attached string TESTSTRING
-This is a warning message with attached string TESTSTRING
-This is a error message with attached string TESTSTRING
+2. **Register it via SPI**: Create the file `src.main/resources/META-INF/services/com.sap.hcp.cf.logging.servlet.dynlog.jwt.JwtAlgorithmProvider` with the content:
+
+```java
+com.mycompany.logging.jwt.VaultJwtAlgorithmProvider
 ```
 
-If you leave out the JWT token, it will only log the last 3 messages.
+## End-to-End Example with the Spring Boot Sample App
+
+This example shows how to use the JWT-based dynamic logging feature from start to finish.
+We assume you have an application configured as described in the [App Configuration](#app-configuration) section above.
+
+### Step 1: Get the Public Key from the Sample App
+
+First, run the [Spring Boot sample application](https://github.com/SAP/cf-java-logging-support/tree/master/spring-boot-sample).
+Then, fetch its public key, which you will use to configure your own application.
+
+```bash
+# Get the public key and store it in an environment variable
+export DYN_LOG_LEVEL_KEY=$(curl -u user:secret http://localhost:8080/publickey)
+
+echo "Public key is set."
+```
+
+### Step 2: Configure and Run Your Application
+
+Start your own application with the `DYN_LOG_LEVEL_KEY` environment variable set from the previous step.
+
+### Step 3: Generate a Token
+
+Use the running Spring Boot sample app to generate a TRACE level token valid for 10 minutes.
+
+```bash
+# Generate a token and store it in a shell variable
+TOKEN=$(curl -s -u user:secret "http://localhost:8080/token/TRACE?exp=$(($(date +%s) + 600))")
+
+echo "Generated Token: $TOKEN"
+```
+
+### Step 4: Make a Request with the Dynamic Log Level Header
+
+Call an endpoint on your application, passing the generated JWT in the SAP-LOG-LEVEL header (or your custom header name).
+
+```bash
+curl http://<your-app-host>/<your-endpoint> \
+  -H "SAP-LOG-LEVEL: $TOKEN"
+```
+
+### Step 5: Observe the Logs
+
+In your application's logs, you will now see `TRACE` and `DEBUG` level messages for this specific request, which would normally be suppressed by a higher static log level like INFO.
+
+**Log output with dynamic level (example):**
+
+```log
+[REQUEST]... TRACE ... This is a trace message
+[REQUEST]... DEBUG ... This is a debug message
+[REQUEST]... INFO  ... This is an info message
+```
+
+If you make the same request without the `SAP-LOG-LEVEL` header, the logs will revert to the statically configured level.
+
+**Log output without dynamic level (example):**
+
+```log
+[REQUEST]... INFO  ... This is an info message
+```
+
+Of course, you can also use the token for requests to the sample app and observe its logs.
