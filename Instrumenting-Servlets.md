@@ -1,35 +1,30 @@
 Servlet instrumentation enables application developers to enhance log messages with metadata extracted from HTTP headers and generates request logs.
-It is implemented as a standard [servlet filter](http://www.oracle.com/technetwork/java/filters-137243.html) as defined in the [Java Servlet Specification, Version 3.0 ](https://www.jcp.org/en/jsr/detail?id=315).
-There are several distinct feature, that can be configured separately.
+It is implemented as a standard servlet filter as defined in the [Jakarta Servlet 6.0 Specification](https://jakarta.ee/specifications/servlet/6.0/).
 
-We provide two versions of the servlet instrumentation to address the packaging switch from `javax.servlet` to `jakarta.servlet`:
-
-* cf-java-logging-support-servlet using `javax.servlet` in version 3.1
-* cf-java-logging-support-servlet-jakarta usin `jakarta.servlet` in version 5.0
-
-Both artefacts contain the same classes and provide the same features.
-Depending on your project setup, you can choose the matching dependency version.
-For example, when building Spring Boot 3.0 apps, choose the Jakarta version.
+> ## ℹ️ What's New in Version 4.0.0?
+>
+> This new major version introduces several important changes:
+>
+> - **Single Servlet Module**: The previous modules cf-java-logging-support-servlet and cf-java-logging-support-servlet-jakarta have been consolidated into a single module: cf-java-logging-support-servlet.
+> - **Modern API Support**: This new module exclusively supports Jakarta Servlet 6.0. Support for javax.servlet has been removed. This aligns with modern frameworks like Spring Boot 3.
+> - **Dynamic Log Levels Extracted**: The feature for dynamically changing log levels via JWT tokens has been moved to a separate module and is documented in its own article. This makes the core servlet instrumentation leaner and removes the dependency on java-jwt by default.
 
 ## Quick Start Guide
 
 Request instrumentation is configured by adding the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) to your servlet configuration.
-This filter contains the full feature set and is a good general approach for most applications.
-Custom configurations are described in section [Customizing Request Filtering](#customizing-request-filtering).
+This filter provides a comprehensive set of features and is the recommended approach for most applications.
+
 You only need to take two steps:
 
-* [add the `cf-java-logging-support-servlet(-jakarta)` dependency](#adding-the-maven-dependency)
-* [register `com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter` in your servlet context](#registering-the-servlet-filter)
+* [Add the `cf-java-logging-support-servlet` dependency](#adding-the-maven-dependency)
+* [Register `com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter` in your servlet context](#registering-the-servlet-filter)
 
 ### Adding the Maven Dependency
 
 Add either of the following Maven dependencies to your `pom.xml`.
 It contains all required classes to provide request instrumentation for your application.
 
-For `javax.servlet` support (Java 8 and before):
-
 ```xml
-<!-- We're using the Servlet Filter instrumentation -->
 <dependency>
    <groupId>com.sap.hcp.cf.logging</groupId>
    <artifactId>cf-java-logging-support-servlet</artifactId>
@@ -37,26 +32,17 @@ For `javax.servlet` support (Java 8 and before):
 </dependency>
 ```
 
-For `jakarta.servlet` support (Java 11 and beyond):
-
-```xml
-<!-- We're using the Servlet Filter instrumentation -->
-<dependency>
-   <groupId>com.sap.hcp.cf.logging</groupId>
-   <artifactId>cf-java-logging-support-servlet-jakarta</artifactId>
-   <version>${cf-logging-version}</version>
-</dependency>
-```
-
 Either configure a property `cf-logging-version` with the current library version or just put it in the `<version>` tag.
+If you are using the sap-java-buildpack to deploy your application to SAP BTP Cloud Foundry runtime environment, you can declare this dependency with scope `provided` as it is contained in the buildpack.
  
 ### Registering the Servlet Filter
 
-The servlet filter is enabled by registering `com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter` as filter in a servlet context. It should be registered for the dispatch type _request_ to function properly. See the examples below for more details.
+The servlet filter is enabled by registering `com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter` as filter in your servlet context.
+It should be registered for the `REQUEST` dispatcher type to function properly.
 
 #### Using web.xml
 
-The easiest way to enable that servlet filter is to declare it in your application's `web.xml` file. To do so, add the following lines to that file, [as we've done in the sample application](https://github.com/SAP/cf-java-logging-support/blob/master/sample/src/main/webapp/WEB-INF/web.xml):
+The easiest way to enable that servlet filter is to declare it in your application's `web.xml` file:
 
 ```xml
 <filter>
@@ -71,77 +57,78 @@ The easiest way to enable that servlet filter is to declare it in your applicati
 
 #### FilterRegistrationBean in Spring (Boot)
 
-You can use FilterRegistrationBean to enable the servlet filter in Spring Boot. Add the following bean to your @Configuration file:
+You can use FilterRegistrationBean to enable the servlet filter in a Spring-based application.
+Add the following bean to your @Configuration file:
 
 ```java
-@Bean
-public FilterRegistrationBean loggingFilter() {
-	FilterRegistrationBean filterRegistrationBean = new FilterRegistrationBean();
-	filterRegistrationBean.setFilter(new RequestLoggingFilter());
-	filterRegistrationBean.setName("request-logging");
-	filterRegistrationBean.addUrlPatterns("/*");
-	filterRegistrationBean.setDispatcherTypes(DispatcherType.REQUEST);
-	return filterRegistrationBean;
+import com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter;
+import jakarta.servlet.DispatcherType;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+
+@Configuration
+public class LoggingFilterConfig {
+
+    @Bean
+    public FilterRegistrationBean<RequestLoggingFilter> loggingFilter() {
+        FilterRegistrationBean<RequestLoggingFilter> registrationBean = new FilterRegistrationBean<>();
+        registrationBean.setFilter(new RequestLoggingFilter());
+        registrationBean.setName("request-logging");
+        registrationBean.addUrlPatterns("/*");
+        registrationBean.setDispatcherTypes(DispatcherType.REQUEST);
+        // To log requests even if they are rejected by a security filter,
+        // set a high precedence.
+        registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registrationBean;
+    }
 }
 ```
 
-If you use Spring Security, the above registration will register the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) **after** the Spring Security filter. 
-So request instrumentation will only happen after a request is accepted.
-If you want to have request intrumentation for all requests, add the following line to raise the order in the `FilterRegistrationBean`:
-
-```java
-   filterRegistrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
-```
+If you use Spring Security, setting the order to `Ordered.HIGHEST_PRECEDENCE` ensures that the `RequestLoggingFilter` runs before the security filter chain, allowing instrumentation for all incoming requests, including those that are later rejected.
+**Be aware that this can lead to a high volume of log entries, as it will log every attempt to access your application.**
 
 ## Customizing Request Filtering
 
-The [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) bundles different functionalities in one easy to use filter.
-There are use-cases, where some of the features may not be required but some are.
-For those scenarios, all features are provided by separate filters, that can be configured to match the requirements of the developer.
+The [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) bundles several features into one convenient filter.
+For use cases where you need more granular control, these features are also available as separate, individual filters.
 
 The following table gives an overview of the available feature and the respective filters.
 
 | Feature | Filter | Description |
 |---------|--------|-------------|
-| VCAP metadata | `com.sap.hcp.cf.logging.servlet.filter.AddVcapEnvironmentToLogContextFilter` | Extracts metadata about the application from the VCAP environment variable and adds them to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java). |
-| HTTP header propagation | `com.sap.hcp.cf.logging.servlet.filter.AddHttpHeadersToLogContextFilter` | Extracts HTTP headers and adds them to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java). |
-| Correlation Id | `com.sap.hcp.cf.logging.servlet.filter.CorrelationIdFilter` | Extracts a correlation id from an HTTP header or generates one, if none is found. Adds the correlation id to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java). |
-| Dynamic Log Levels | `com.sap.hcp.cf.logging.servlet.filter.DynamicLogLevelFilter` | Enables dynamic log level switching with JWT tokens. |
-| Request Logs | `com.sap.hcp.cf.logging.servlet.filter.GenerateRequestLogFilter` | Creates the request logs for incoming requests. |
-| LogContext to Request Attribute | `com.sap.hcp.cf.logging.servlet.filter.LogContextToRequestAttributeFilter` | Adds the current LogContext as an request attribute for asynchronous request handling. This feature is also part of generating reqeust logs. |
+| VCAP metadata | `com.sap.hcp.cf.logging.servlet.filter.AddVcapEnvironmentToLogContextFilter` | Extracts metadata from the `VCAP_APPLICATION` environment variable and adds them to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java). |
+| HTTP header propagation | `com.sap.hcp.cf.logging.servlet.filter.AddHttpHeadersToLogContextFilter` | Extracts specified HTTP headers and adds them to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java). |
+| Correlation Id | `com.sap.hcp.cf.logging.servlet.filter.CorrelationIdFilter` | Extracts a correlation ID from an HTTP header or generates one, if none is found. It adds the correlation id to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java) and the response headers. |
+| Dynamic Log Levels | `com.sap.hcp.cf.logging.servlet.filter.DynamicLogLevelFilter` | Enables dynamic log level switching. |
+| Request Logs | `com.sap.hcp.cf.logging.servlet.filter.GenerateRequestLogFilter` | Creates and emits detailed request logs for incoming requests. |
+| LogContext to Request Attribute | `com.sap.hcp.cf.logging.servlet.filter.LogContextToRequestAttributeFilter` | Adds the current `LogContext` as an request attribute for asynchronous request handling. This is also included in the `GenerateRequestLogFilter`. |
 
-The order of that table corresponds to the ordering these features are applied in the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java).
-Most filters add fields to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java), which leads to emitting these fields as part of the JSON log messages generated during request handling.
-By customizing the filter registration, you can choose what filters to apply on which parts of your application explicitly.
-To ease extensions, the static method `RequestLoggingFilter.getDefaultFilters()`returns a freshly generated array of filter instances in the order used by the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java).
+The order of that table corresponds to the order in which these features are applied within the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java).
+Most filters add fields to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java), which are then included in the JSON log messages generated during request handling.
 
+#### Choosing Between `RequestLoggingFilter` and `StaticLevelRequestLoggingFilter`
+
+The primary difference between the two main filters is support for dynamic log levels:
+
+*   **`RequestLoggingFilter`**: This is the default all-in-one filter. 
+It **includes** the `DynamicLogLevelFilter` and will attempt to find a `DynamicLogLevelProvider` on the classpath via SPI at startup.
+*   **`StaticLevelRequestLoggingFilter`**: This filter provides the same functionality **except** for dynamic log levels.
+It does not include the `DynamicLogLevelFilter` and performs no SPI lookup. 
+Use this filter if you want to explicitly disable the dynamic log level feature entirely.
 
 ### Features and Filters
 
-This section describes the provided features.
-It also explains possible configuration options and extension endpoints.
+This section describes each feature, along with its configuration options and extension points.
 
 #### VCAP Metadata
 
-Applications running in CloudFoundry can access environment variables, that are configured in the manifest or injected by the runtime, e.g. service bindings.
-To ease identification of the log message source the following information is read from the `VCAP_APPLICATION` environment variable:
+Applications running in Cloud Foundry have access to environment variables that describe the application's runtime context.
+This filter reads the `VCAP_APPLICATION` environment variable and adds key information to the LogContext.
+See [VcapEnvReader](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/VcapEnvReader.java) for details on the extracted fields.
 
-* application id
-* application name
-* instance index
-* space id
-* space name
-* organization id
-* organization name
-
-For details see [VcapEnvReader](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/VcapEnvReader.java).
-
-The extracted information can usually also be obtained from CF Loggregator shipment channels.
-When your logging system has access to those, you can omit this feature.
-
-VCAP metadata is provided by `com.sap.hcp.cf.logging.servlet.filter.AddVcapEnvironmentToLogContextFilter`. 
-The filter does not provide custom configuration or extensibility.
-Basic `web.xml` configuration is as follows:
+You can register this filter manually if you are not using `RequestLoggingFilter`:
 
 ```xml
 <filter>
@@ -156,20 +143,21 @@ Basic `web.xml` configuration is as follows:
 
 #### HTTP Header Propagation
 
-HTTP headers can serve as a powerful tool to group log messages, e.g. request or tenant ids. 
-This helps in log analysis to correlate different messages.
-The [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java) by default extracts the following HTTP headers as key-value pairs and adds them to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java):
+HTTP headers can serve as a powerful tool to group log messages, e.g. request or tenant IDs. 
+This helps correlate different messages during log analysis.
+The [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java) extracts the following HTTP headers by default and adds them as key-value pairs to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java):
 
 * `x-vcap-request-id`
 * `X-CorrelationID`
 * `tenantid`
 * `sap-passport`
 
-**Note:** The correlation and request id are also processed by the [CorrelationIdFilter](#correlation-id). See this section for details on the differences between the two filters.
+**Note:** The correlation and request id are also processed by the [CorrelationIdFilter](#correlation-id).
+See this section for details on the differences between the two filters.
 
 ##### Default HTTP Header Propagation
 
-To use the default HTTP headers as described above, simply register the [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java) without parameters:
+To use the default HTTP headers as described above, simply register the `AddHttpHeadersToLogContextFilter` without parameters:
 
 ```xml
 <filter>
@@ -184,55 +172,36 @@ To use the default HTTP headers as described above, simply register the [AddHttp
 
 ##### Custom HTTP Header Propagation
 
-The [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java) comes with three constructors:
+The `AddHttpHeadersToLogContextFilter` provides constructors that allow you to extend or completely replace the list of propagated headers.
 
-```java
-    public AddHttpHeadersToLogContextFilter() {
-        this(HttpHeaders.propagated());
-    }
+If you can register filter instances directly (e.g., using a Spring `FilterRegistrationBean`), you can use these constructors to pass your custom headers.
+If you are using web.xml, you will need to create a custom subclass of `AddHttpHeadersToLogContextFilter` and call the appropriate constructor from your subclass's default constructor.
 
-    public AddHttpHeadersToLogContextFilter(HttpHeader... headers) {
-        this(Collections.emptyList(), headers);
-    }
-
-    public AddHttpHeadersToLogContextFilter(List<? extends HttpHeader> list, HttpHeader... custom) {
-        Stream<HttpHeader> allHeaders = Stream.concat(list.stream(), Arrays.stream(custom));
-        this.headers = unmodifiableList(allHeaders.filter(HttpHeader::isPropagated).collect(toList()));
-        this.fields = unmodifiableList(headers.stream().map(HttpHeader::getField).filter(Objects::nonNull).collect(
-                                                                                                                   toList()));
-    }
-```
-
-The first constructor is used in the [default configuration](#default-http-header-propagation).
-The second and third constructor allow to exchange and extended the list of forwarded headers.
-If you can register objects as filter, e.g. using Spring Boot, just use these constructors with the headers you need.
-If you can only register classes, e.g. using `web.xml`, create a custom subclass of [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java) and redirect the default constructor to one of the other two constructors.
-
-To provide custom headers, you have to implement [HttpHeader](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/request/HttpHeader.java):
+To provide custom headers, you must implement the HttpHeader interface:
 
 ```java
 public interface HttpHeader {
-
-	boolean isPropagated(); // needs to be true for this use-case
-
-	String getName();  // the name of the HTTP header
-
-	String getField(); // the name of the JSON log field
-
-	List<HttpHeader> getAliases(); // other headers to use, if this one is missing
-
-	String getFieldValue(); // get current or default value from LogContext
+    boolean isPropagated(); // Must be true for this use case
+    String getName();        // The name of the HTTP header
+    String getField();       // The name of the JSON log field
+    List<HttpHeader> getAliases(); // Other headers to use if this one is missing
+    String getFieldValue();  // Get current or default value from LogContext
 }
 ```
 
-The default headers are defined in [HttpHeaders](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/request/HttpHeaders.java).
+The library's default headers are defined in the [HttpHeaders](https://github.com/SAP/cf-java-logging-support/blob/main/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/request/HttpHeaders.java) class.
 
 ###### Custom Header Example: W3C Trace State
 
-The [W3C Trace Context](https://www.w3.org/TR/trace-context/) defines two HTTP headers for tracing requests: `traceparent` and `tracestate`.
-`traceparent` is already support by default. 
-You can add support for `tracestate` with the following implementation:
+The [W3C Trace Context](https://www.w3.org/TR/trace-context/) defines two HTTP headers for tracing: `traceparent` and `tracestate`.
+While `traceparent` is already support by default, you can add support for `tracestate` with the following implementation:
+
 ```java
+import com.sap.hcp.cf.logging.common.LogContext;
+import com.sap.hcp.cf.logging.common.request.HttpHeader;
+import java.util.Collections;
+import java.util.List;
+
 public class W3cTraceState implements HttpHeader {
 
     @Override
@@ -262,133 +231,54 @@ public class W3cTraceState implements HttpHeader {
 }
 ```
 
-This implementation can now be used in the [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java):
+This implementation can now be used to create a configured filter instance, adding the new header to the default set provided by the library:
 
 ```java
+import com.sap.hcp.cf.logging.common.request.HttpHeaders;
+import com.sap.hcp.cf.logging.servlet.filter.AddHttpHeadersToLogContextFilter;
+import jakarta.servlet.Filter;
+
+// In a Spring @Configuration class or similar
 Filter extendedHeaderFilter = new AddHttpHeadersToLogContextFilter(HttpHeaders.propagated(), new W3cTraceState());
 ```
-This adds the new header to the default headers provided by the library.
 
-#### Correlation Id 
+#### Correlation ID 
 
-Correlation ids are a mechanism to correlate multiple log messages to one request.
-They are taken from an HTTP header and should be forwarded to all outgoing requests made to serve the incoming request.
-This allows tracing the request execution amongst different applications.
-The [CorrelationIdFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/CorrelationIdFilter.java) implements this simple tracing approach.
+The `CorrelationIdFilter` ensures every request has a unique `correlation_id`.
+It attempts to read this ID from the `X-CorrelationID` or `x-vcap-request-id` headers.
+If no ID is found, it generates a new one.
+The ID is added to the LogContext and also injected as the `X-CorrelationID` response header.
+This behavior is more specialized than the generic header propagation filter.
 
-By default it uses the header `X-CorrelationID` with a fall-back to `x-vcap-request-id`, if `X-CorrelationID` cannot be found.
-If neither header is present the filter checks the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java) for the field `correlation_id`.
-If there is still no value to be found a random correlation-id is generated.
-In all cases, the correlation id is added as response header `X-CorrelationID`, if possible.
-The correlation id is added as field `correlation_id` to the [LogContext](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/LogContext.java).
-
-The main additional features compared to the [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java) are:
-
-* generation of a random correlation id, if none found
-* addition of response header `X-CorrelationID`
-
-Both filters produce idempotent results and can be combined in any order.
-
-##### Default Correlation Id
-
-To use the default HTTP headers as described above, simply register the [[CorrelationIdFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/CorrelationIdFilter.java):
-
-```xml
-<filter>
-   <filter-name>log-correlation-id</filter-name>
-   <filter-class>com.sap.hcp.cf.logging.servlet.filter.CorrelationIdFilter</filter-class>
-</filter>
-<filter-mapping>
-   <filter-name>log-correlation-id</filter-name>
-   <url-pattern>/*</url-pattern>
-</filter-mapping>
-```
-
-##### Custom Correlation Id
-
-The [CorrelationIdFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/CorrelationIdFilter.java) has a constructor, that takes an [HttpHeader](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/request/HttpHeader.java) to be used as correlation-id as an argument.
-If you can register objects as filter, e.g. using Spring Boot, just use this constructor with the headers you need.
-If you can only register classes, e.g. using `web.xml`, create a custom subclass of [CorrelationIdFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/CorrelationIdFilter.java), that calls this constructor with the header you want.
-This is very similar to [propagating custom http headers](#custom-http-header-propagation) with the [AddHttpHeadersToLogContextFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/AddHttpHeadersToLogContextFilter.java).
+You can customize the CorrelationIdFilter by providing a custom HttpHeader to its constructor.
+This allows you to define which header should be used as the source for the correlation ID.
+This is similar to the customization process for [propagating custom HTTP headers](#custom-http-header-propagation).
 
 #### Dynamic Log Levels
 
-Dynamic Log Levels refer to the possibility to switch the configured log levels at runtime.
-There are different approaches to achieve that goal either through configuration servers or exposing a management endpoint, e.g. in [Spring Boot Actuator](https://docs.spring.io/spring-boot/docs/current/actuator-api/htmlsingle/#loggers-setting-level).
-This library takes a different approach, that is described in detail in the [Dynamic Log Levels documentation](./Dynamic-Log-Levels).
-In summary, there is the [DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java), that scans HTTP requests for a specific header containing a JWT. 
-After validation the token is inspected for claims changing the logging configuration. The changed configuration is applied by a filter class depending on the used logging backend (log4j2 or logback).
-It is possible to customize the JWT processing and configuration such as the HTTP header to be used.
-See [DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java) for details.
+The DynamicLogLevelFilter enables changing log levels at runtime for specific requests.
+As of version 4.0.0, this filter is extensible via the Java Service Provider Interface (SPI).
 
-To use the default Dynamic Log Level implementation, simply register the [[DynamicLogLevelFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/DynamicLogLevelFilter.java):
+The filter searches the classpath for implementations of the `com.sap.hcp.cf.logging.servlet.filter.DynamicLogLevelProvider` interface.
+If a provider is found, the filter will use it to apply temporary log level changes during a request.
 
-```xml
-<filter>
-   <filter-name>dynamic-log-levels</filter-name>
-   <filter-class>com.sap.hcp.cf.logging.servlet.filter.DynamicLogLevelFilter</filter-class>
-</filter>
-<filter-mapping>
-   <filter-name>dynamic-log-levels</filter-name>
-   <url-pattern>/*</url-pattern>
-</filter-mapping>
-```
+The specific implementation that uses JWT tokens has been extracted into a separate, optional module.
+This change simplifies the default setup and removes the `java-jwt` dependency for applications that do not need this functionality.
 
-Since the JWT processing requires the additional dependency _java-jwt_, there is a simplified version of the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java), that is stripped of the dynamic log level feature.
-To use this simplified version, register the [[StaticLevelRequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/StaticLevelRequestLoggingFilter.java):
-
-```xml
-<filter>
-   <filter-name>static-request-logging</filter-name>
-   <filter-class>com.sap.hcp.cf.logging.servlet.filter.StaticLevelRequestLoggingFilter</filter-class>
-</filter>
-<filter-mapping>
-   <filter-name>static-request-logging</filter-name>
-   <url-pattern>/*</url-pattern>
-</filter-mapping>
-```
-
-You can exclude the _java-jwt_ dependency when using the [StaticLevelRequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/StaticLevelRequestLoggingFilter.java):
-
-```xml
-<dependency>
-   <groupId>com.sap.hcp.cf.logging</groupId>
-   <artifactId>cf-java-logging-support-servlet</artifactId>
-   <exclusions>
-      <exclusion>
-            <groupId>com.auth0</groupId>
-            <artifactId>java-jwt</artifactId>
-      </exclusion>
-   </exclusions>
-</dependency>
-```
+Please refer to the dedicated [Dynamic Log Levels](../Dynamic-Log-Levels) article for instructions on how to add the JWT provider dependency and configure the feature.
 
 #### Request Logs
 
-The main goal of the request instrumentation is to provide request logs.
-This means, for every incoming request a log message containing information about request and response is emitted.
-These messages contain metrics similar to Apache access logs.
+The primary goal of this library is to generate structured, JSON-formatted request logs.
+These logs contain metrics similar to an Apache access log, such as response time, request size, and status code, but are generated within the application for greater accuracy.
 The main benefits of creating these logs in the library are:
 
-* metrics in particular response times are determined for the application and do not include network hops due to routing
-* request logs can be customized by the other features, such as correlation ids and custom headers
-* the logs are generated regardless of the application deployment, e.g. they do not rely on the CF Gorouter
+* Metrics, in particular response times, are determined for the application and do not include network hops due to routing.
+* Request logs can be customized by the other features, such as correlation ids and custom headers.
+* The logs are generated regardless of the application deployment, e.g., they do not rely on the CF Gorouter.
 
-Request logs are emitted in JSON format.
-See the [exported fields for request metrics](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/request-metrics/docs/fields.asciidoc) for details.
-
-To generate request logs, register the [GenerateRequestLogFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/GenerateRequestLogFilter.java):
-
-```xml
-<filter>
-   <filter-name>generate-request-logs</filter-name>
-   <filter-class>com.sap.hcp.cf.logging.servlet.filter.GenerateRequestLogFilter</filter-class>
-</filter>
-<filter-mapping>
-   <filter-name>generate-request-logs</filter-name>
-   <url-pattern>/*</url-pattern>
-</filter-mapping>
-```
+The `GenerateRequestLogFilter` is responsible for this.
+You can find a detailed list of the fields in the [request metrics documentation](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/request-metrics/docs/fields.asciidoc).
 
 ##### Configuration Details of Request Logs
 
@@ -492,35 +382,15 @@ This is achieved by providing the environment variable `LOG_SSL_HEADERS` with a 
 
 #### LogContext to Request Attribute
 
-The Java Servlet API 3.0 introduced asynchronous request handling. 
-The main distinction of asynchronous request handling is, that requests are no longer handled by the same Java thread in which was assigned on request dispatch. 
-Logging usually leverages a context (MDC) bound to the current thread to manage metadata. 
-#cf-java-logging-support uses the MDC for request tracking such as request id and further CF metadata. 
-When changing threads this context may be lost. 
-Our current implementation ensures that the context is properly migrated within the threads of the servlet container.
+For asynchronous request handling (as introduced in Servlet 3.0), the logging context (MDC) must be propagated across threads.
+The GenerateRequestLogFilter automatically adds the MDC context map as a request attribute.
+If you build a custom filter chain and need this functionality without generating full request logs, you can use the standalone `LogContextToRequestAttributeFilter`.
 
-To enable custom thread models or asynchronous execution the [GenerateRequestLogFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/GenerateRequestLogFilter.java) will add the MDC context map as a request attribute with the key `org.slf4j.MDC`. 
-If necessary you can set the MDC in any custom thread by calling
+You can retrieve and set the context in a new thread like this:
 
 ```java
 MDC.setContextMap(httpRequest.getAttribute(MDC.class.getName()));
 ```
 
-Note: This is only necessary when you create own threads, e.g. using custom Executors. One such case would be the `@Async` support in Spring.
-
-If you do not want to use the [GenerateRequestLogFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/GenerateRequestLogFilter.java) but still want to have the LogContext added as request attribute, you can configure the [LogContextToRequestAttributeFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/LogContextToRequestAttributeFilter.java):
-
-```xml
-<filter>
-   <filter-name>mdc-request-attribute</filter-name>
-   <filter-class>com.sap.hcp.cf.logging.servlet.filter.LogContextToRequestAttributeFilter</filter-class>
-</filter>
-<filter-mapping>
-   <filter-name>mdc-request-attribute</filter-name>
-   <url-pattern>/*</url-pattern>
-</filter-mapping>
-```
-
-**Note:** This functionality is contained in the [GenerateRequestLogFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/GenerateRequestLogFilter.java) and hence in both in the [RequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLoggingFilter.java) and the [StaticLevelRequestLoggingFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/StaticLevelRequestLoggingFilter.java). You will only need the [LogContextToRequestAttributeFilter](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/LogContextToRequestAttributeFilter.java) if you use neither of those three filters.
-
-
+**Note:** This functionality is already included in `GenerateRequestLogFilter` and, by extension, in `RequestLoggingFilter`.
+You only need to register `LogContextToRequestAttributeFilter` separately if you are not using either of those filters.
