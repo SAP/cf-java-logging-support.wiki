@@ -1,106 +1,92 @@
-# Java Logging Support for Cloud Foundry
+# Overview: Java Logging for Cloud Applications
 
-This repository contains a collection of support libraries for Java applications. They serve two main purposes:
+The `cf-java-logging-support` library helps you instrument your Java application to produce powerful, structured logs.
+It is designed for cloud environments where centralized log analysis is essential.
+The library is purpose-built for applications on SAP BTP, integrating seamlessly with the SAP Cloud Logging service and SAP Application Logging service for SAP BTP.
 
-1. Provide means to emit _structured application log messages_ in JSON format.
-2. Instrument parts of your application stack to _collect request metrics_ in a JSON request log.
+The library serves two main purposes:
 
-The libraries take an opinionated approach on the fields contained in the generated JSON. It produces a standard format, that can be easier parsed and analysed in log analysis services. Details on the standard fields can be found in the fields.yml files for [application logs](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/app-logs/etc/fields.yml) and [request logs](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/beats/request-metrics/etc/fields.yml). With proper configuration those fields should be populated automatically. Users can change the field values add additional fields known as _custom fields_ to the generated messages. See the article on [Custom Fields](./Custom-Fields) for details.
+1. **Emit structured application logs**: It formats your application's log messages as JSON, enriching them with important context.
+2. **Generate automated request logs**: It captures detailed performance metrics for incoming HTTP requests, also in a structured JSON format.
 
-The library contains special support to add application metadata from a Cloud Foundry runtime environment, such as application id and name. This support is now optional, since the runtime usually sends these metadata in a side-channel when exporting the logs. See the article on [Writing Application Logs](./Writing-Application-Logs) for configuration details.
+By providing a standard, opinionated log format, the library makes it easy to parse, search, and visualize your logs in an analysis tool.
+It also automatically handles one of the biggest challenges in microservices: **request tracing** through a `correlation_id`.
 
-## A Short Overview of the Log Formats
+While the format is standardized, you can easily add your own data.
+See the guide on [Adding Custom Fields](../Custom-Fields) for details.
 
-cf-java-loggging-support will generate two kind of log messages. While the full specification of the log formats can be found in the [beats folder](../../cf-java-logging-support-core/beats), we start off with a short overview of what messages would look like when using these support libraries.
+## The Two Types of Logs
 
-### Application Logs
+The library generates two distinct but correlated types of log messages. For readability, the examples below are formatted, but the library emits each JSON object as a single line.
 
-You can run the [sample application](../../spring-boot-sample) locally and create a simple log message with the following curl command:
+### 1. Application Logs
 
-```bash
-curl -X POST -u user:secret 'localhost:8080/log/test/info?m=Hello+cf-java-logging-support!'
+These are the logs your application code generates using SLF4J.
+The library's encoder wraps these messages in a JSON structure, adding valuable context.
+
+For example, a simple log statement in your code...
+
+```java
+logger.info("User checkout process initiated.");
 ```
 
-The response will be `Generated info log with message: "Hello cf-java-logging-support!" with the following associated _application log_.
-Note, that the library will emit JSON in a single line but for better readability the examples are formatted in this documentation.
+...is transformed into a rich JSON log message like this:
 
 ```json
 {
-  "msg":"Hello cf-java-logging-support!",
-  "level":"INFO",
-  "written_ts":"1648619448171070000",
-  "logger":"test",
-  "thread":"http-nio-8080-exec-1",
-  "type":"log",
-  "correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d",
-  "written_at":"2022-03-30T05:50:48.171070Z"
+  "msg": "User checkout process initiated.",
+  "level": "INFO",
+  "written_at": "2024-10-26T10:30:05.123Z",
+  "written_ts": "1730005805123000000",
+  "logger": "com.company.service.CheckoutService",
+  "thread": "http-nio-8080-exec-5",
+  "type": "log",
+  "correlation_id": "c1b2a3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 }
 ```
 
-This line actually stems from the following [log statement in the code](https://github.com/SAP/cf-java-logging-support/blob/eae0dc4e32d5b173bfc8aaca8c35defaf83321bb/sample-spring-boot/src/main/java/com/sap/hcp/cf/logging/sample/springboot/controller/LogController.java#L45)
+You'll recognize standard fields like `msg` and `level`, but you'll also see powerful additions like the `correlation_id` that links this message to a specific incoming request.
 
-```Java
-    logger.info(message);
-````
+### 2. Request Logs
 
-The fields that should be familiar to you are `logger`, `thread`, `level`, and `msg` and directly correspond to pattern fields known from log4j2 or logback. There is, of course, also a "date" included in that message, but we've decided to call that field `written_at`. Next to it is a field `written_ts` which represents the "timestamp" when the message was written with nanosecond precision.
-
-The field `categories` may contain additional category keys that can be later used to filter log messages by specific categories. How this field can be filled is covered in more detail in the section [Writing Application Logs](./Writing-Application-Logs).
-
-The remaining fields provide _context information_ that is either derived from information provided by the Cloud Foundry runtime environment or via [request instrumentation](./Request-Instrumentation) and is kept in [mapped diagnostic contexts](http://www.slf4j.org/manual.html). 
-
-### Request Logs
-
-For the same curl command, the library's servlet instrumentation also generates a **request log**.
-This log captures details about the HTTP request and response in a single JSON line.
+For every incoming HTTP request, the library's instrumentation can automatically generate a single log line summarizing the entire transaction.
 
 ```json
 {
-  "categories":[ "request" ],
-  "request":"/log/test/info?m=Hello+cf-java-logging-support!",
-  "request_size_b":-1,
-  "logger":"com.sap.hcp.cf.logging.servlet.filter.RequestLogger",
-  "type":"request",
-  "layer":"[SERVLET]",
-  "protocol":"HTTP/1.1",
-  "remote_ip":"redacted",
-  "response_content_type":"text/plain;charset=ISO-8859-1",
-  "request_received_at":"2022-03-30T05:50:47.986380Z",
-  "written_at":"2022-03-30T05:50:48.196559Z",
-  "response_time_ms":208.262,
-  "direction":"IN",
-  "response_sent_at":"2022-03-30T05:50:48.194642Z",
-  "response_status":200,
-  "method":"POST",
-  "level":"INFO",
-  "response_size_b":66,
-  "written_ts":"1648619448196559000",
-  "remote_port":"redacted",
-  "thread":"http-nio-8080-exec-1",
-  "remote_host":"redacted",
-  "correlation_id":"6e72144d-ff3f-4d67-93e9-a5b57726017d"
+  "type": "request",
+  "level": "INFO",
+  "direction": "IN",
+  "method": "POST",
+  "request": "/api/v1/checkout",
+  "response_status": 202,
+  "response_time_ms": 152.75,
+  "response_size_b": 256,
+  "remote_ip": "redacted",
+  "remote_host": "redacted",
+  "correlation_id": "c1b2a3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "written_at": "2024-10-26T10:30:05.280Z",
+  "written_ts": "1730005805280000000"
 }
 ```
 
-As you can see, it shares all the context fields with application log messages. The log pattern fields though have been replaced by a set of _request metric_ fields, like, e.g., `response_status`, `response_time_ms`, and `response_size_b`.
+This log captures key metrics like `response_time_ms` and `response_status`.
+It shares the same `correlation_id` as the application logs, allowing you to easily find all logs related to this specific request.
 
-#### Logging Sensitive User Data:
+> **Secure by Default** For security and data privacy, sensitive connection details like remote_ip and remote_host are redacted by default. Configuration to enable these fields is available but must be done explicitly.
 
-For security and data privacy reasons, certain request headers and connection details are not logged by default. These include fields like remote_ip, remote_host, remote_user, and referer.
+## Correlation IDs: Tying It All Together
 
-You can enable logging for these fields by setting the following environment variables:
+You may notice that both log messages contain a `correlation_id` field with the same value.
+This is the library's most powerful feature for debugging distributed systems.
 
-| Environment Variable | Optional Fields |
-| --- | --- |
-| ```LOG_SENSITIVE_CONNECTION_DATA: true``` | activates the fields remote_ip, remote_host, remote_port, x_forwarded_for|
-| ```LOG_REMOTE_USER: true``` | activates the field remote_user |
-| ```LOG_REFERER: true``` | activates the field referer |
- 
-An example for this can be found in the [manifest.yml](https://github.com/SAP/cf-java-logging-support/blob/master/sample/manifest.yml) of the sample app:.
+When an incoming request is processed, the library's instrumentation injects a unique correlation ID into the logging context (MDC).
+All application logs generated during the processing of that request will automatically include this ID.
+This makes it simple to filter and find every log line—across multiple microservices—that was part of a single business transaction.
 
-### Correlation IDs
-You may also notice that both log messages contain a field `correlation_id` which allows you to correlate an incoming request to application log messages that have been emitted during the cause of processing that request.
 
-When an incoming request is processed, the library's instrumentation (e.g., the servlet filter) injects a unique correlation ID into the logging context (MDC). All application logs generated during the processing of that request will automatically include this ID, making it simple to filter and correlate all related activities in your log analysis tool.
+## Next Steps
 
-The necessary configuration will be covered in the section [Request Instrumentation](./Request-Instrumentation).
+Now that you understand the concepts, you can start configuring your application:
+
+- To set up JSON-formatted application logs, see: [Writing Application Logs](../Writing-Application-Logs)
+- To enable automated request logs and correlation IDs, see: [Request Instrumentation](../Request-Instrumentation)
