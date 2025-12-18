@@ -1,34 +1,58 @@
-# The Basics
-As outlined in the [README.md](https://github.com/SAP/cf-java-logging-support/blob/master/README.md), we do support applications that write logs using the [slf4j API](http://www.slf4j.org/) in combination with one of the API implementations [logback](http://logback.qos.ch/) or [log4j2](http://logging.apache.org/log4j/2.x/).
+This guide explains how to configure your application to produce structured, JSON-formatted application logs using `cf-java-logging-support`.
 
-So you need to decide 
+Structured logging is essential in cloud environments.
+Instead of plain text, log messages are written as JSON objects.
+This allows log aggregation systems to easily parse, index, and search your logs.
+This library enriches your logs with crucial contextual information, such as a `correlation_id`, which helps you trace a single business transaction across multiple microservices.
 
-* which logging implementation you use, 
-* set your Maven dependencies, and
-* adjust your logging configurations accordingly
+## The Basics
 
-As we're talking about application logs in this section, we're only using the [core feature](https://github.com/SAP/cf-java-logging-support/tree/master/cf-java-logging-support-core) and link it with the specific implementation. Since the core feature is pulled as a dependency in these implementation, we only need to add the dependency to the implementation.
+The library integrates with the Simple Logging Facade for Java ([SLF4J](http://www.slf4j.org/)), the standard API for logging in Java. You can use it with either of the two most popular logging implementations: [Logback](http://logback.qos.ch/) or [Log4j2](http://logging.apache.org/log4j/2.x/).
+
+To get started, you need to:
+
+1. **Choose a logging implementation** (Logback or Log4j2).
+2. **Add the correct Maven dependencies** to your project.
+3. **Configure the JSON encoder or layout** in your logging configuration file.
+
+This guide will walk you through the steps for each implementation.
   
-## Using logback
+## Using with Logback
 ### Maven Dependencies
+
+Add the following dependencies to your `pom.xml`.
+The `cf-java-logging-support-logback` artifact will automatically pull in the necessary core library.
 
 ```xml
 <!-- pulls cf-java-logging-support-core feature -->
+<!-- SLF4J API -->
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.13</version> <!-- Use the latest 2.x version -->
+</dependency>
+
+<!-- cf-java-logging-support for Logback -->
 <dependency>
    <groupId>com.sap.hcp.cf.logging</groupId>
    <artifactId>cf-java-logging-support-logback</artifactId>
    <version>${cf-logging-version}</version>
 </dependency>
-<!-- logback -->
+
+<!-- Logback Implementation -->
 <dependency>
    <groupId>ch.qos.logback</groupId>
    <artifactId>logback-classic</artifactId>
-   <version>1.1.3</version>
+   <version>1.4.14</version> <!-- Use a recent version compatible with SLF4J 2.x -->
 </dependency>
 ```
+
 ### Logging Configuration
 
-Our logback implementation provides a dedicated _logback encoder_ which you want to configure as your default in your `logback.xml` like this:
+In your `logback.xml` file, configure your console appender to use the `com.sap.hcp.cf.logback.encoder.JsonEncoder`.
+This encoder is responsible for creating the JSON-formatted log messages.
+
+**Basic `logback.xml` Configuration:**
 
 ```xml
 <configuration debug="false" scan="false">
@@ -41,9 +65,10 @@ Our logback implementation provides a dedicated _logback encoder_ which you want
 </configuration>
 ```
 
-There are several extensions to customise the generated log messages.
-They can be configured by additional elements within the `<encoder>` tags.
-The following example shows the available configurations:
+### Logback Customization
+
+The JsonEncoder can be customized with several options.
+The following example shows all available configurations within the `<encoder>` tag.
 
 ```xml
 <configuration debug="false" scan="false">
@@ -55,133 +80,162 @@ The following example shows the available configurations:
          <logbackContextFieldSupplier>MyLogbackContextFieldSupplier</logbackContextFieldSupplier>
          <charset>utf-8</charset>
          <jsonBuilder>MyJsonBuilder</jsonBuilder>
+         <!-- See Custom Fields documentation for these -->
          <customField>myCustomFieldName</customField>
          <retainField>myCustomFieldName</retainField>
       </encoder>
    </appender>
-   <root level="${LOG_ROOT_LEVEL:-WARN}">
-      <appender-ref ref="STDOUT-JSON" />
-   </root>
+   <!-- ... rest of configuration ... -->
 </configuration>
 ```
 
 | XML-Element | Default (if omitted) | Explanation |
 |-------------|----------------------|-------------|
-| `<maxStacktraceSize>` | 56320 | Maximal size of an untruncated stacktrace. If the actual size exceeds the value the library will truncate the middle third of the stacktrace to avoid generation of too large messages. |
-| `<sendDefaultValues>` | `false` | Do not send fields with default values, e.g. "-" for strings. By default this keeps messages small. Set to `true`, if you want to ensure all fields are always emitted. |
-| `<contextFieldSupplier>` | [] | Will create an instance of the configured class implementing [ContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/serialization/ContextFieldSupplier.java) to add additional fields to the log messages. To add CloudFoundry environment variables to identify the application add `com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier` from the example. Note that this information is usually added as envelope data by CF in either syslog structured data or RLP firehose envelops. |
-| `<logbackContextFieldSupplier>`| [] |  Will create an instance of the configured class implementing [LogbackContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-logback/src/main/java/com/sap/hcp/cf/logback/converter/api/LogbackContextFieldSupplier.java) to add additiional fields to the log messages. This interface allows inspection of the logback ILoggingEvent including parsing the original log message. |
-| `<charset>` | utf-8 | Sets the encoding of the output stream used for message creation. If the charset is changed, the JSON.Builder most likely needs changing as well. |
+| `<maxStacktraceSize>` | 56320 | The maximum size for a stack trace before it is truncated. This prevents log messages from being dropped by logging pipelines due to excessive size. |
+| `<sendDefaultValues>` | `false` | If `true`, fields with default values (e.g., `- `for strings) will be included in the JSON output. The default keeps messages smaller. |
+| `<contextFieldSupplier>` | (none) | A custom class implementing `ContextFieldSupplier` to add extra fields to every log message, such as VCAP application details. |
+| `<logbackContextFieldSupplier>`| (none) |  A Logback-specific supplier that allows inspecting the `ILoggingEvent`. |
+| `<charset>` | utf-8 | The character encoding for the output. |
 | `<jsonBuilder>` | `JSON.builder()` | Will create an instance of the configured class as JSON.Builder. This allows modification of the generated JSON, e.g. special escaping or formatting. |
 
-For documentation on `<customField>` and `<retainField>` see the article on [Custom Fields](./Custom-Fields).
+**Note:** For details on `<customField>`, `<retainField>`, `<contextFieldSupplier>`, and `<logbackContextFieldSupplier>` see the article on [Custom Fields](./Custom-Fields).
 
-Note: To retain the log messages from versions before 3.6.0, you need to configure `<sendDefaultValues>` and `<contextFieldSupplier>` as in the example.
+## Using with Log4j2
 
-## Using log4j2
 ### Maven Dependencies
 
+Add the following dependencies to your`pom.xml`.
+The `cf-java-logging-support-log4j2` artifact provides the bridge to Log4j2.
+
 ```xml
-<!-- pulls cf-java-logging-support-core feature -->
+<!-- SLF4J API -->
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.13</version> <!-- Use the latest 2.x version -->
+</dependency>
+
+<!-- cf-java-logging-support for Log4j2 -->
 <dependency>
    <groupId>com.sap.hcp.cf.logging</groupId>
-   <artifactId>java-logging-support-log4j2</artifactId>
+   <artifactId>cf-java-logging-support-log4j2</artifactId>
    <version>${cf-logging-version}</version>
 </dependency>
-<!-- log4j2 including the slf4j implementation-->
+
+<!-- Log4j2 SLF4J Bridge & Core Implementation -->
 <dependency>
-   <groupId>org.apache.logging.log4j</groupId>
-   <artifactId>log4j-slf4j-impl</artifactId>
-   <version>2.17.2</version>
-</dependency>
-<dependency>
-   <groupId>org.apache.logging.log4j</groupId>
-   <artifactId>log4j-core</artifactId>
-   <version>2.17.2</version>
+    <groupId>org.apache.logging.log4j</groupId>
+    <artifactId>log4j-slf4j2-impl</artifactId>
+    <version>2.23.1</version> <!-- Use a recent version -->
 </dependency>
 ```
+
 ### Logging Configuration
-Our log4j2 implementation provides a dedicated _layout_ which you want to configure as your default in your `log4j2.xml` like this:
+
+In your `log4j2.xml` file, configure your console appender to use the `JsonPatternLayout`.
+Make sure to include the `com.sap.hcp.cf.log4j2.layout` package in your configuration.
+
+**Basic log4j2.xml Configuration**:
 
 ```xml
 <Configuration status="warn" strict="true" packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
    <Appenders>
-      <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
+      <Console name="STDOUT-JSON" target="SYSTEM_OUT">
          <JsonPatternLayout />
       </Console>
+   </Appenders>
    <Loggers>
       <Root level="${LOG_ROOT_LEVEL:-WARN}">
-         <!-- Use 'STDOUT' instead for human-readable output -->
          <AppenderRef ref="STDOUT-JSON" />
       </Root>
    </Loggers>
 </Configuration>     
 ```
 
-There are several extensions to customise the generated log messages.
-They can be configured by additional attributes or elements within the `<JsonPatternLayout>` tag.
-The following example shows the available configurations:
+### Log4j2 Customization
+
+The `JsonPatternLayout` can be customized with several attributes and child elements.
+
+**Advanced log4j2.xml Configuration**:
 
 ```xml
-<Configuration status="warn" strict="true" packages="com.sap.hcp.cf.log4j2.converter,com.sap.hcp.cf.log4j2.layout">
+<Configuration status="warn" packages="com.sap.hcp.cf.log4j2.layout,com.sap.hcp.cf.log4j2.converter">
    <Appenders>
-      <Console name="STDOUT-JSON" target="SYSTEM_OUT" follow="true">
-         <JsonPatternLayout charset="utf-8" jsonBuilder="MyJsonBuilder" maxStacktraceSize="56329" sendDefaultValues="false">
+      <Console name="STDOUT-JSON" target="SYSTEM_OUT">
+         <JsonPatternLayout charset="utf-8" maxStacktraceSize="56320" sendDefaultValues="false">
             <contextFieldSupplier class="com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier" />
-            <log4jContextFieldSupplier class="MyLog4jContextFieldSupplier" />
+            <log4jContextFieldSupplier class="com.your.company.MyLog4jContextFieldSupplier" />
             <customField mdcKeyName="custom-field" retainOriginal="true" />
          </JsonPatternLayout>
       </Console>
-   <Loggers>
-      <Root level="${LOG_ROOT_LEVEL:-WARN}">
-         <!-- Use 'STDOUT' instead for human-readable output -->
-         <AppenderRef ref="STDOUT-JSON" />
-      </Root>
-   </Loggers>
+   </Appenders>
+   <!-- ... rest of configuration ... -->
 </Configuration>
 ```
 
 | XML-Attribute/Element | Default (if omitted) | Explanation |
 |-----------------------|----------------------|-------------|
-| `charset` | utf-8 | Sets the encoding of the output stream used for message creation. If the charset is changed, the JSON.Builder most likely needs changing as well. |
+| `maxStacktraceSize` | 56320 | The maximum size in bytes for a stack trace before it is truncated. |
+| `sendDefaultValues` | `false` | If true, fields with default values will be included in the JSON output. |
+| `<contextFieldSupplier>` | (none) | A custom class implementing `ContextFieldSupplier` to add extra fields.|
+| `<log4jContextFieldSupplier>`| (none) |  A Log4j2-specific supplier that allows inspecting the `LogEvent`. | 
+| `charset` | utf-8 | The character encoding for the output. |
 | `jsonBuilder` | `JSON.builder()` | Will create an instance of the configured class as JSON.Builder. This allows modification of the generated JSON, e.g. special escaping or formatting. |
-| `maxStacktraceSize` | 56320 | Maximal size of an untruncated stacktrace. If the actual size exceeds the value the library will truncate the middle third of the stacktrace to avoid generation of too large messages. |
-| `sendDefaultValues` | `false` | Do not send fields with default values, e.g. "-" for strings. By default this keeps messages small. Set to `true`, if you want to ensure all fields are always emitted. |
-| `<contextFieldSupplier>` | [] | Will create an instance of the configured class implementing [ContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/serialization/ContextFieldSupplier.java) to add additional fields to the log messages. To add CloudFoundry environment variables to identify the application add `com.sap.hcp.cf.logging.common.serialization.FullVcapEnvFieldSupplier` from the example. Note that this information is usually added as envelope data by CF in either syslog structured data or RLP firehose envelops. |
-| `<log4jContextFieldSupplier>`| [] |  Will create an instance of the configured class implementing [Log4jContextFieldSupplier](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-log4j2/src/main/java/com/sap/hcp/cf/log4j2/converter/api/Log4jContextFieldSupplier.java) to add additiional fields to the log messages. This interface allows inspection of the logback ILoggingEvent including parsing the original log message. |
 
-For documentation on `<customField>` and `<retainField>` see the article on [Custom Fields](./Custom-Fields).
+For documentation on `<customField>`, `<retainField>`, `<contextFieldSupplier>`, and `<log4jContextFieldSupplier>` see the article on [Custom Fields](./Custom-Fields).
 
-Note: To retain the log messages from versions before 3.6.0, you need to configure `<sendDefaultValues>` and `<contextFieldSupplier>` as in the example.
+## Best Practices for Application Logging
 
-# Logging Exceptions
-Whenever you need to report an exception, you most likely want to include (a part) of the stack trace in that message. To do so, you should simple use the standard pattern and pass the exception object as a parameter:
+### Logging Exceptions and Stack Traces
 
-```Java
-logger.error("some accompanying message", ex);
-```
-This will produce a formatted, single-line, log message which, instead of writing the stack trace as multiple lines, reports the stack trace within an additional array field `stacktrace` which will make the life of log parsers much easier.
+To log an exception correctly, pass the `Throwable` object as the last argument to your SLF4J logging call.
+The `JsonLayout` will automatically detect it and serialize the stack trace into a single, correctly-formatted `stacktrace` field in the JSON output.
 
-Invoking [http://localhost:8080/log-sample-app/stacktrace] for the sample application will yield a (fairly long) log line like this:
-```
-  
-{ "written_at":"2016-03-24T11:49:04.861Z","written_ts":31713016750207,"component_type":"application","component_id":"-","space_name":"-","component_name":"-","component_instance":"0","organization_id":"-","correlation_id":"abbabb88-aea4-42cb-a545-e645f2162736","organization_name":"-","space_id":"-","request_id":"-","container_id":"-","type":"log","logger":"com.iamjambay.cloudfoundry.stickysession.MainServlet","thread":"http-bio-8080-exec-8","level":"ERROR","categories":[],"msg":"Exception occured","stacktrace":["java.lang.NullPointerException","at com.iamjambay.cloudfoundry.stickysession.MainServlet.doGet(MainServlet.java:123)","at javax.servlet.http.HttpServlet.service(HttpServlet.java:624)","at javax.servlet.http.HttpServlet.service(HttpServlet.java:731)","at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:303)","at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:208)","at com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter.doFilterRequest(RequestLoggingFilter.java:95)","at com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter.doFilter(RequestLoggingFilter.java:54)","at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:241)","at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:208)","at org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:220)","at org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:122)","at org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:505)","at org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:170)","at org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:103)","at org.apache.catalina.valves.AccessLogValve.invoke(AccessLogValve.java:956)","at org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:116)","at org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:423)","at org.apache.coyote.http11.AbstractHttp11Processor.process(AbstractHttp11Processor.java:1079)","at org.apache.coyote.AbstractProtocol$AbstractConnectionHandler.process(AbstractProtocol.java:625)","at org.apache.tomcat.util.net.JIoEndpoint$SocketProcessor.run(JIoEndpoint.java:316)","at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1142)","at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:617)","at org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:61)","at java.lang.Thread.run(Thread.java:745)"] }
-```
+**Correct Way**:
 
-# Logging Categories
-We mentioned in the [Overview](./Overview) that there is one additional field `categories` that will allow you to assign categories to individual log messages. You may, e.g., want to tag any log message that deals with database calls with a category `db-call`, such that later on, log analysis may use this information as an additional filter facet.
+```java
+private static final Logger LOGGER = LoggerFactory.getLogger(MyClass.class);
 
-In order to fill that field, you create [Marker](http://www.slf4j.org/api/org/slf4j/Marker.html) via the [MarkerFactory](http://www.slf4j.org/api/org/slf4j/MarkerFactory.html) utility class:
-
-```Java
-Marker dbCall = MarkerFactory.getMarker("db-call");
-String logMsg = createMsg(request);
-
-LOGGER.info(dbCall, logMsg);
+try {
+    // some operation that fails
+} catch (Exception ex) {
+    // Pass the exception object as the last parameter
+    LOGGER.error("An error occurred while processing the request", ex);
+}
 ```
 
-_Note: You can use almost any string for creating a marker, except for those used internally, which are defined in [Markers.java](https://github.com/SAP/cf-java-logging-support/blob/684ae20e1df12febcbcba9a3091943a518ff4d6a/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/Markers.java)._
+**Incorrect Way**:
+```java
+// DO NOT do this. It will print a multi-line trace and break structured logging.
+LOGGER.error("An error occurred: " + ex.getMessage());
+ex.printStackTrace();
+```
 
-# Custom Fields
+This ensures the entire stack trace is captured within a single log message, associated with its request context (`correlation_id`), and is automatically truncated if it's too large.
 
-This feature is provided for the use with SAP Cloud Platform Application Logging. You can find detailed information on the [Custom Fields page](https://github.com/SAP/cf-java-logging-support/wiki/Custom-Fields).
+### Using Markers for Categories
+
+You can add categorical information to your logs using SLF4J Markers. The library will place the marker's name in the categories field of the JSON log. This is useful for filtering logs in your analysis tool.
+
+```java
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
+
+public class MyRepository {
+    private static final Logger LOGGER = LoggerFactory.getLogger(MyRepository.class);
+    private static final Marker DB_MARKER = MarkerFactory.getMarker("database");
+
+    public void findUser(String id) {
+        LOGGER.info(DB_MARKER, "Querying database for user with id: {}", id);
+        // ... database logic ...
+    }
+}
+```
+
+**Note**: Avoid using marker names that are reserved internally by this library. See the [Markers](https://github.com/SAP/cf-java-logging-support/blob/main/cf-java-logging-support-core/src/main/java/com/sap/hcp/cf/logging/common/Markers.java) class for the list of reserved names.
+
+### Adding Custom Fields
+
+For adding arbitrary key-value pairs to your logs, please refer to the dedicated guide on [Custom Fields](../Custom-Fields).
