@@ -293,6 +293,7 @@ The following table shows the properties and the kind of configuration.
 | generate Logs          | logging configuration for [RequestLogger](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/RequestLogger.java) |
 | wrap request           | filter init parameter "wrapRequest" |
 | wrap response          | filter init parameter "wrapResponse" |
+| exclude URI patterns   | filter init parameter "excludePatterns" |
 | include sensitive data | environment variable "LOG_SENSITIVE_CONNECTION_DATA" |
 | include remote user    | environment variable "LOG_REMOTE_USER" |
 | include referrer       | environment variable "LOG_REFERER" |
@@ -345,6 +346,52 @@ This wrapping can be disabled by the filter parameters `wrapRequest` and `wrapRe
 
 **Note:** In order to support asynchronous request handling, HTTP request will always be wrapped by [LoggingContextRequestWrapper](https://github.com/SAP/cf-java-logging-support/blob/master/cf-java-logging-support-servlet/src/main/java/com/sap/hcp/cf/logging/servlet/filter/LoggingContextRequestWrapper.java).
 This can only be disabled by [disabling request logs](#disabling-generation-of-request-logs).
+
+###### Excluding URIs from Request Logs
+
+In many applications, health-check or readiness endpoints are called at high frequency and generate noise in the request logs without adding value.
+Since version 4.2.0, the `GenerateRequestLogFilter` supports an `excludePatterns` init parameter that suppresses request log entries for matching URIs.
+
+> **Note:** Exclusion only suppresses the request log entry. The filter still runs for excluded URIs, so correlation IDs and other LogContext fields are still populated for those requests.
+
+The `excludePatterns` value is a comma-separated list of Ant-style path patterns. Two wildcards are supported:
+
+| Wildcard | Behaviour |
+|----------|-----------|
+| `*` | Matches any sequence of characters within a single path segment (does not cross `/`) |
+| `**` | Matches any sequence of characters across path segment boundaries (crosses `/`) |
+
+*web.xml*
+
+```xml
+<filter>
+   <filter-name>request-logging</filter-name>
+   <filter-class>com.sap.hcp.cf.logging.servlet.filter.RequestLoggingFilter</filter-class>
+   <init-param>
+      <param-name>excludePatterns</param-name>
+      <param-value>/health, /readyz, /livez, /actuator/**</param-value>
+   </init-param>
+</filter>
+<filter-mapping>
+   <filter-name>request-logging</filter-name>
+   <url-pattern>/*</url-pattern>
+</filter-mapping>
+```
+  
+*FilterRegistrationBean in Spring (Boot)*
+
+```java
+  @Bean
+  public FilterRegistrationBean<RequestLoggingFilter> loggingFilter() {
+      FilterRegistrationBean<RequestLoggingFilter> registrationBean = new FilterRegistrationBean<>();
+      registrationBean.setFilter(new RequestLoggingFilter());
+      registrationBean.setName("request-logging");
+      registrationBean.addUrlPatterns("/*");
+      registrationBean.setDispatcherTypes(DispatcherType.REQUEST);
+      registrationBean.addInitParameter("excludePatterns", "/health, /readyz, /livez, /actuator/**");
+      return registrationBean;
+  }
+```
 
 ###### Inclusion of Sensitive Data
 
